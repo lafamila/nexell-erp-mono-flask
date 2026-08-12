@@ -492,6 +492,7 @@ WHERE 1=1 AND prduct_se_code='2' AND x.stock_sttus=2 AND IF(x.stock_sttus IN (1,
         ("공조2", "TS2"): "NR",
         ("빌트인", "BI"): "BD",
         ("영업", "ST"): "NR",
+        ("SA", "SA"): "NR",
     }
     now_bgn = datetime.strptime(datetime.now(timezone('Asia/Seoul')).strftime("%Y-%m-01"), "%Y-%m-%d")
     now_end = now_bgn + relativedelta(months=1) + relativedelta(days=-1)

@@ -43,24 +43,16 @@ def get_project_datatable(params):
 				, c.cntrct_no
 				, c.cntrct_de
 				, c.cntrct_nm
-				, CASE WHEN c.prjct_ty_code IN ('NR', 'RD', 'RF') THEN
-				(SELECT IFNULL(SUM(IFNULL(co.QY, 0)*IFNULL(co.SALAMT,0)),0) FROM (SELECT x.* FROM cost x INNER JOIN (SELECT cntrct_sn, MAX(extra_sn) AS m_extra_sn FROM cost WHERE 1=1 GROUP BY cntrct_sn) y ON x.cntrct_sn=y.cntrct_sn AND x.extra_sn=y.m_extra_sn) co WHERE co.cntrct_sn = c.cntrct_sn AND co.cntrct_execut_code IN ('A', 'C'))
-				WHEN c.prjct_ty_code IN ('BF') AND c.progrs_sttus_code <> 'B' THEN
-				(SELECT IFNULL(SUM(ROUND(IFNULL(co.QY, 0)*IFNULL(co.puchas_amount,0)*0.01*(100.0-IFNULL(co.dscnt_rt, 0))*IFNULL(co.fee_rt, 0)*0.01)),0) FROM cost co WHERE co.cntrct_sn = c.cntrct_sn AND co.cntrct_execut_code IN ('C'))
-				WHEN c.prjct_ty_code IN ('BD') AND c.progrs_sttus_code <> 'B' THEN
-				(SELECT IFNULL(SUM(IFNULL(co.QY, 0)*IFNULL(co.SALAMT,0)),0) FROM cost co WHERE co.cntrct_sn = c.cntrct_sn AND co.cntrct_execut_code IN ('A', 'C'))
-				WHEN c.prjct_ty_code IN ('BD') AND c.progrs_sttus_code = 'B' THEN
-				(SELECT IFNULL(SUM(IFNULL(co.QY, 0)*IFNULL(co.SALAMT,0)),0) FROM cost co WHERE co.cntrct_sn = c.cntrct_sn AND (co.cost_date > '0000-00-00') AND co.cntrct_execut_code IN ('C'))
+				, CASE WHEN c.prjct_ty_code IN ('NR', 'RD', 'RF') THEN IFNULL(cs_l.latest_ac_salamt, 0)
+				WHEN c.prjct_ty_code IN ('BF') AND c.progrs_sttus_code <> 'B' THEN IFNULL(cs_a.all_c_bf_amt, 0)
+				WHEN c.prjct_ty_code IN ('BD') AND c.progrs_sttus_code <> 'B' THEN IFNULL(cs_a.all_ac_salamt, 0)
+				WHEN c.prjct_ty_code IN ('BD') AND c.progrs_sttus_code = 'B' THEN IFNULL(cs_a.all_c_bd_done, 0)
 				ELSE 0
 				END AS cntrct_amount
-				, CASE WHEN c.prjct_ty_code IN ('NR', 'RD', 'RF') THEN
-				(SELECT IFNULL(SUM(IFNULL(co.QY, 0)*IFNULL(co.SALAMT,0)),0) FROM (SELECT x.* FROM cost x INNER JOIN (SELECT cntrct_sn, MAX(extra_sn) AS m_extra_sn FROM cost WHERE 1=1 GROUP BY cntrct_sn) y ON x.cntrct_sn=y.cntrct_sn AND x.extra_sn=y.m_extra_sn) co WHERE co.cntrct_sn = c.cntrct_sn AND co.cntrct_execut_code IN ('A', 'C') AND co.cost_date BETWEEN '{0} 00:00:00' AND '{1} 23:59:59')
-				WHEN c.prjct_ty_code IN ('BF') AND c.progrs_sttus_code <> 'B' THEN
-				(SELECT IFNULL(SUM(ROUND(IFNULL(co.QY, 0)*IFNULL(co.puchas_amount,0)*0.01*(100.0-IFNULL(co.dscnt_rt, 0))*IFNULL(co.fee_rt, 0)*0.01)),0) FROM (SELECT x.* FROM cost x INNER JOIN (SELECT cntrct_sn, MAX(extra_sn) AS m_extra_sn FROM cost WHERE 1=1 GROUP BY cntrct_sn) y ON x.cntrct_sn=y.cntrct_sn AND x.extra_sn=y.m_extra_sn) co WHERE co.cntrct_sn = c.cntrct_sn AND co.cntrct_execut_code IN ('C') AND co.cost_date BETWEEN '{0} 00:00:00' AND '{1} 23:59:59')
-				WHEN c.prjct_ty_code IN ('BD') AND c.progrs_sttus_code <> 'B' THEN
-				(SELECT IFNULL(SUM(IFNULL(co.QY, 0)*IFNULL(co.SALAMT,0)),0) FROM (SELECT x.* FROM cost x INNER JOIN (SELECT cntrct_sn, MAX(extra_sn) AS m_extra_sn FROM cost WHERE 1=1 GROUP BY cntrct_sn) y ON x.cntrct_sn=y.cntrct_sn AND x.extra_sn=y.m_extra_sn) co WHERE co.cntrct_sn = c.cntrct_sn AND co.cntrct_execut_code IN ('A', 'C') AND co.cost_date BETWEEN '{0} 00:00:00' AND '{1} 23:59:59')
-				WHEN c.prjct_ty_code IN ('BD') AND c.progrs_sttus_code = 'B' THEN
-				(SELECT IFNULL(SUM(IFNULL(co.QY, 0)*IFNULL(co.SALAMT,0)),0) FROM (SELECT x.* FROM cost x INNER JOIN (SELECT cntrct_sn, MAX(extra_sn) AS m_extra_sn FROM cost WHERE 1=1 GROUP BY cntrct_sn) y ON x.cntrct_sn=y.cntrct_sn AND x.extra_sn=y.m_extra_sn) co WHERE co.cntrct_sn = c.cntrct_sn AND co.cntrct_execut_code IN ('C') AND co.cost_date BETWEEN '{0} 00:00:00' AND '{1} 23:59:59')
+				, CASE WHEN c.prjct_ty_code IN ('NR', 'RD', 'RF') THEN IFNULL(cs_l.latest_ac_salamt_dated, 0)
+				WHEN c.prjct_ty_code IN ('BF') AND c.progrs_sttus_code <> 'B' THEN IFNULL(cs_l.latest_c_bf_dated, 0)
+				WHEN c.prjct_ty_code IN ('BD') AND c.progrs_sttus_code <> 'B' THEN IFNULL(cs_l.latest_ac_salamt_dated, 0)
+				WHEN c.prjct_ty_code IN ('BD') AND c.progrs_sttus_code = 'B' THEN IFNULL(cs_l.latest_c_salamt_dated, 0)
 				ELSE 0
 				END AS amount
 				, c.bcnc_sn
@@ -86,12 +78,31 @@ def get_project_datatable(params):
 				, c.register_id
 				, c.update_dtm
 				, c.updater_id
-				, c.renewal
+				, IF(c.prjct_ty_code IN ('RD', 'RF'), 1, c.renewal) AS renewal
 				FROM contract c
 				LEFT OUTER JOIN member m
 				ON m.mber_sn=c.bsn_chrg_sn
 				LEFT OUTER JOIN project p
 				ON p.cntrct_sn=c.cntrct_sn
+				LEFT JOIN (
+					SELECT co.cntrct_sn
+						, SUM(CASE WHEN co.cntrct_execut_code IN ('A','C') THEN IFNULL(co.QY,0)*IFNULL(co.SALAMT,0) ELSE 0 END) AS latest_ac_salamt
+						, SUM(CASE WHEN co.cntrct_execut_code IN ('A','C') AND co.cost_date BETWEEN '{0} 00:00:00' AND '{1} 23:59:59' THEN IFNULL(co.QY,0)*IFNULL(co.SALAMT,0) ELSE 0 END) AS latest_ac_salamt_dated
+						, SUM(CASE WHEN co.cntrct_execut_code IN ('C') AND co.cost_date BETWEEN '{0} 00:00:00' AND '{1} 23:59:59' THEN ROUND(IFNULL(co.QY,0)*IFNULL(co.puchas_amount,0)*0.01*(100.0-IFNULL(co.dscnt_rt,0))*IFNULL(co.fee_rt,0)*0.01) ELSE 0 END) AS latest_c_bf_dated
+						, SUM(CASE WHEN co.cntrct_execut_code IN ('C') AND co.cost_date BETWEEN '{0} 00:00:00' AND '{1} 23:59:59' THEN IFNULL(co.QY,0)*IFNULL(co.SALAMT,0) ELSE 0 END) AS latest_c_salamt_dated
+					FROM cost co
+					INNER JOIN (SELECT cntrct_sn, MAX(extra_sn) AS m_extra_sn FROM cost WHERE 1=1 GROUP BY cntrct_sn) mx
+						ON co.cntrct_sn=mx.cntrct_sn AND co.extra_sn=mx.m_extra_sn
+					GROUP BY co.cntrct_sn
+				) cs_l ON cs_l.cntrct_sn = c.cntrct_sn
+				LEFT JOIN (
+					SELECT co.cntrct_sn
+						, SUM(CASE WHEN co.cntrct_execut_code IN ('A','C') THEN IFNULL(co.QY,0)*IFNULL(co.SALAMT,0) ELSE 0 END) AS all_ac_salamt
+						, SUM(CASE WHEN co.cntrct_execut_code IN ('C') THEN ROUND(IFNULL(co.QY,0)*IFNULL(co.puchas_amount,0)*0.01*(100.0-IFNULL(co.dscnt_rt,0))*IFNULL(co.fee_rt,0)*0.01) ELSE 0 END) AS all_c_bf_amt
+						, SUM(CASE WHEN co.cntrct_execut_code IN ('C') AND co.cost_date > '0000-00-00' THEN IFNULL(co.QY,0)*IFNULL(co.SALAMT,0) ELSE 0 END) AS all_c_bd_done
+					FROM cost co
+					GROUP BY co.cntrct_sn
+				) cs_a ON cs_a.cntrct_sn = c.cntrct_sn
 				WHERE 1=1
 				# AND ((c.cntrct_de BETWEEN '{0} 00:00:00'
 				# AND '{1} 23:59:59') OR ((SELECT COUNT(co.cntrwk_ct_sn) FROM cost co WHERE 1=1 AND co.cntrct_execut_code IN ('A', 'C') AND co.cost_date BETWEEN '{0} 00:00:00' AND '{1} 23:59:59' AND co.cntrct_sn = c.cntrct_sn GROUP BY co.cntrct_sn) > 0))
@@ -168,14 +179,10 @@ def get_project_datatable(params):
 
 def get_contract_summary(params):
     query = """SELECT IFNULL(COUNT(distinct c.cntrct_sn),0) AS total_count
-				, SUM(CASE WHEN c.prjct_ty_code IN ('NR', 'RD', 'RF') THEN
-				(SELECT IFNULL(SUM(IFNULL(co.QY, 0)*IFNULL(co.SALAMT,0)),0) FROM (SELECT x.* FROM cost x INNER JOIN (SELECT cntrct_sn, MAX(extra_sn) AS m_extra_sn FROM cost WHERE 1=1 GROUP BY cntrct_sn) y ON x.cntrct_sn=y.cntrct_sn AND x.extra_sn=y.m_extra_sn) co WHERE co.cntrct_sn = c.cntrct_sn AND co.cntrct_execut_code IN ('A', 'C'))
-				WHEN c.prjct_ty_code IN ('BF') AND c.progrs_sttus_code <> 'B' THEN
-				(SELECT IFNULL(SUM(ROUND(IFNULL(co.QY, 0)*IFNULL(co.puchas_amount,0)*0.01*(100.0-IFNULL(co.dscnt_rt, 0))*IFNULL(co.fee_rt, 0)*0.01)),0) FROM cost co WHERE co.cntrct_sn = c.cntrct_sn AND co.cntrct_execut_code IN ('C'))
-				WHEN c.prjct_ty_code IN ('BD') AND c.progrs_sttus_code <> 'B' THEN
-				(SELECT IFNULL(SUM(IFNULL(co.QY, 0)*IFNULL(co.SALAMT,0)),0) FROM cost co WHERE co.cntrct_sn = c.cntrct_sn AND co.cntrct_execut_code IN ('A', 'C'))
-				WHEN c.prjct_ty_code IN ('BD') AND c.progrs_sttus_code = 'B' THEN
-				(SELECT IFNULL(SUM(IFNULL(co.QY, 0)*IFNULL(co.SALAMT,0)),0) FROM cost co WHERE co.cntrct_sn = c.cntrct_sn AND (co.cost_date > '0000-00-00') AND co.cntrct_execut_code IN ('C'))
+				, SUM(CASE WHEN c.prjct_ty_code IN ('NR', 'RD', 'RF') THEN IFNULL(cs_l.latest_ac_salamt, 0)
+				WHEN c.prjct_ty_code IN ('BF') AND c.progrs_sttus_code <> 'B' THEN IFNULL(cs_a.all_c_bf_amt, 0)
+				WHEN c.prjct_ty_code IN ('BD') AND c.progrs_sttus_code <> 'B' THEN IFNULL(cs_a.all_ac_salamt, 0)
+				WHEN c.prjct_ty_code IN ('BD') AND c.progrs_sttus_code = 'B' THEN IFNULL(cs_a.all_c_bd_done, 0)
 				ELSE 0
 				END) AS total_amount
 				FROM contract c
@@ -183,6 +190,22 @@ def get_contract_summary(params):
 				ON c.cntrct_sn = p.cntrct_sn
 				LEFT OUTER JOIN member m
 				ON m.mber_sn=c.bsn_chrg_sn
+				LEFT JOIN (
+					SELECT co.cntrct_sn
+						, SUM(CASE WHEN co.cntrct_execut_code IN ('A','C') THEN IFNULL(co.QY,0)*IFNULL(co.SALAMT,0) ELSE 0 END) AS latest_ac_salamt
+					FROM cost co
+					INNER JOIN (SELECT cntrct_sn, MAX(extra_sn) AS m_extra_sn FROM cost WHERE 1=1 GROUP BY cntrct_sn) mx
+						ON co.cntrct_sn=mx.cntrct_sn AND co.extra_sn=mx.m_extra_sn
+					GROUP BY co.cntrct_sn
+				) cs_l ON cs_l.cntrct_sn = c.cntrct_sn
+				LEFT JOIN (
+					SELECT co.cntrct_sn
+						, SUM(CASE WHEN co.cntrct_execut_code IN ('A','C') THEN IFNULL(co.QY,0)*IFNULL(co.SALAMT,0) ELSE 0 END) AS all_ac_salamt
+						, SUM(CASE WHEN co.cntrct_execut_code IN ('C') THEN ROUND(IFNULL(co.QY,0)*IFNULL(co.puchas_amount,0)*0.01*(100.0-IFNULL(co.dscnt_rt,0))*IFNULL(co.fee_rt,0)*0.01) ELSE 0 END) AS all_c_bf_amt
+						, SUM(CASE WHEN co.cntrct_execut_code IN ('C') AND co.cost_date > '0000-00-00' THEN IFNULL(co.QY,0)*IFNULL(co.SALAMT,0) ELSE 0 END) AS all_c_bd_done
+					FROM cost co
+					GROUP BY co.cntrct_sn
+				) cs_a ON cs_a.cntrct_sn = c.cntrct_sn
 				WHERE 1=1
 				AND c.ctmmny_sn = 1
 				# AND ((c.cntrct_de BETWEEN '{0} 00:00:00' AND '{1} 23:59:59') OR ((SELECT COUNT(co.cntrwk_ct_sn) FROM cost co WHERE 1=1 AND co.cntrct_execut_code IN ('A', 'C') AND co.cost_date BETWEEN '{0} 00:00:00' AND '{1} 23:59:59' AND co.cntrct_sn = c.cntrct_sn GROUP BY co.cntrct_sn) > 0))
@@ -403,7 +426,7 @@ def get_contract(params):
 				, biss_j
 				, home_count
 				, home_region
-				, renewal
+				, IF(prjct_ty_code IN ('RD', 'RF'), 1, renewal) AS renewal
 				FROM contract c
 				WHERE 1=1
 				AND ctmmny_sn = 1
@@ -3286,8 +3309,6 @@ def insert_RD_c_project(params):
         query = """UPDATE project SET partclr_matter=%s WHERE prjct_sn=%s"""
         if prjct["prjct_sn"] is not None:
             g.curs.execute(query, (partclr_matter, prjct["prjct_sn"]))
-        query = """UPDATE contract SET renewal=0 WHERE cntrct_sn=%s"""
-        g.curs.execute(query, (params["cntrct_sn"],))
 
 
 def insert_c_extra_project(params):
@@ -3967,9 +3988,6 @@ def insert_RD_b_project(params):
         query = """UPDATE project SET partclr_matter=%s WHERE prjct_sn=%s"""
         if prjct["prjct_sn"] is not None:
             g.curs.execute(query, (partclr_matter, prjct["prjct_sn"]))
-
-        query = """UPDATE contract SET renewal=0 WHERE cntrct_sn=%s"""
-        g.curs.execute(query, (params["cntrct_sn"],))
 
 
 def insert_option_cost(params):

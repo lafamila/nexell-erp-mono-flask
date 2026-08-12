@@ -3273,7 +3273,7 @@ getProgress = function(s_cntrct_sn, s_prjct_sn)
 				}
 			
 				const progressData = [
-					"발전사업허가 (지자체)", "개발행위허가 (지자체)", "PPA 사전 접수 (한국전력)", "사전기술검토 (고압) (한국전기안전공사)", "공사계획신고 (지자체)", "공사 (하도급)", "한전 선로 연계 (한국전력)"
+					"계약", "발전사업허가 (지자체)", "개발행위허가 (지자체)", "PPA 사전 접수 (한국전력)", "사전기술검토 (고압) (한국전기안전공사)", "공사계획신고 (지자체)", "공사 (하도급)", "한전 선로 연계 (한국전력)"
 					,"안전관리자 선입 (한국전기기술인협회)", "사용전검사 (한국전기안전공사)", "준공검사 (지자체)", "PPA 계약 체결 (한국전력)", "설비확인 신청 (한국에너지공단)", "준공"
 				]
 				$.each(progressData, function(step, name){
@@ -3283,7 +3283,7 @@ getProgress = function(s_cntrct_sn, s_prjct_sn)
 							<td>${step+1}</td>
 							<td>${name}</td>
 							${
-							step != 5 ?
+							step != 6 ?
 							`							
 							<td class="hasinput" colspan="2">
 								<select class="form-control select2" name="status_${step}">

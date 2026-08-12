@@ -1,6 +1,7 @@
 {% extends 'common/report_base.html' %}
 {% block content %}
 <link rel="stylesheet" type="text/css" href="/static/nexell/css/smartadmin-nexell-report.css">
+<script src="https://cdn.jsdelivr.net/npm/exceljs@4.3.0/dist/exceljs.min.js"></script>
 
 <!--########################################################################-->
 <!--# page layer start                                                     #-->
@@ -12,6 +13,7 @@
 			<div class="modal-header">
 				<div class="pull-right" style="margin-right:10px;">
 					<button type="button" class="btn" id="renewal"><i class="fa fa-frown-o" aria-hidden="true"></i></button>
+					<button class="btn btn-success" id="btnExcelBD"><i class="fa fa-file-excel-o">&nbsp;엑셀</i></button>
 					<button class="btn btn-primary" id="btnPrint2"><i class="fa fa-print">&nbsp;출력</i></button>
 					<button class="btn btn-default" id="btnClose" aria-hidden="true" data-dismiss="modal"><i class="fa fa-times">&nbsp;취소</i></button>
 				</div>
@@ -2664,7 +2666,165 @@ div.report table table thead, div.report table table tbody, div.report table tab
 			parent.frames['_print'].focus();
 			parent.frames['_print'].print();
 		});
+
+		$('#btnExcelBD').on('click', function() {
+			downloadExcelReport('exportExcelBD', 'BD_Report');
+		});
 	});
+
+function downloadExcelReport(containerId, filePrefix) {
+    var container = document.getElementById(containerId);
+    var topTables = [];
+    container.querySelectorAll('table').forEach(function(t) {
+        if (!t.parentElement.closest('table')) topTables.push(t);
+    });
+    if (topTables.length === 0) { alert('다운로드할 테이블이 없습니다.'); return; }
+
+    var workbook = new ExcelJS.Workbook();
+    var worksheet = workbook.addWorksheet('Report');
+    var occupied = {};
+
+    function isOccupied(r, c) { return occupied[r + ',' + c] === true; }
+    function markOccupied(r1, c1, r2, c2) {
+        for (var r = r1; r <= r2; r++) for (var c = c1; c <= c2; c++) occupied[r + ',' + c] = true;
+    }
+    function findNextCol(row, startCol) { var c = startCol; while (isOccupied(row, c)) c++; return c; }
+
+    function flattenTableRows(table) {
+        var result = [];
+        var directRows = [];
+        var sections = table.querySelectorAll(':scope > thead, :scope > tbody, :scope > tfoot');
+        if (sections.length > 0) {
+            sections.forEach(function(section) {
+                if (window.getComputedStyle(section).display === 'none') return;
+                section.querySelectorAll(':scope > tr').forEach(function(tr) { if (window.getComputedStyle(tr).display !== 'none') directRows.push(tr); });
+            });
+        } else {
+            table.querySelectorAll(':scope > tr').forEach(function(tr) { if (window.getComputedStyle(tr).display !== 'none') directRows.push(tr); });
+        }
+        directRows.forEach(function(tr) {
+            var allCells = tr.querySelectorAll(':scope > th, :scope > td');
+            var directCells = [];
+            allCells.forEach(function(c) { if (window.getComputedStyle(c).display !== 'none') directCells.push(c); });
+            var hasNestedTable = false;
+            var nestedRows = [];
+            directCells.forEach(function(cell) {
+                var innerTable = cell.querySelector(':scope > table, :scope > div > table');
+                if (innerTable) { hasNestedTable = true; nestedRows.push({ subRows: flattenTableRows(innerTable), cell: cell }); }
+            });
+            if (!hasNestedTable) {
+                var cells = [];
+                directCells.forEach(function(cell) { cells.push(makeCellInfo(cell)); });
+                result.push({ cells: cells });
+            } else {
+                var maxSubRows = 1;
+                nestedRows.forEach(function(n) { if (n.subRows.length > maxSubRows) maxSubRows = n.subRows.length; });
+                for (var ri = 0; ri < maxSubRows; ri++) {
+                    var cells = [];
+                    if (ri === 0) {
+                        directCells.forEach(function(cell) {
+                            var innerTable = cell.querySelector(':scope > table, :scope > div > table');
+                            if (innerTable) {
+                                var nested = nestedRows.find(function(n) { return n.cell === cell; });
+                                if (nested && nested.subRows[ri]) nested.subRows[ri].cells.forEach(function(c) { cells.push(c); });
+                            } else {
+                                var info = makeCellInfo(cell);
+                                info.rowspan = (parseInt(cell.getAttribute('rowspan')) || 1) * maxSubRows;
+                                cells.push(info);
+                            }
+                        });
+                    } else {
+                        directCells.forEach(function(cell) {
+                            var innerTable = cell.querySelector(':scope > table, :scope > div > table');
+                            if (innerTable) {
+                                var nested = nestedRows.find(function(n) { return n.cell === cell; });
+                                if (nested && nested.subRows[ri]) nested.subRows[ri].cells.forEach(function(c) { cells.push(c); });
+                            }
+                        });
+                    }
+                    result.push({ cells: cells });
+                }
+            }
+        });
+        return result;
+    }
+
+    function makeCellInfo(cell) {
+        var cs = window.getComputedStyle(cell);
+        var val = !cell.querySelector('table') ? (cell.innerText || cell.textContent || '').trim() : '';
+        return { value: val, tagName: cell.tagName, rowspan: parseInt(cell.getAttribute('rowspan')) || 1,
+            colspan: parseInt(cell.getAttribute('colspan')) || 1, bgColor: cs.backgroundColor, fgColor: cs.color, textAlign: cs.textAlign };
+    }
+
+    function applyCellStyle(excelCell, info) {
+        var numVal = info.value.replace(/,/g, '');
+        if (numVal !== '' && !isNaN(numVal)) { excelCell.value = parseFloat(numVal); excelCell.numFmt = '#,##0'; }
+        else { excelCell.value = info.value; }
+        var bgHex = rgbToHex(info.bgColor), fgHex = rgbToHex(info.fgColor);
+        var fillObj = {};
+        if (bgHex && bgHex !== 'FFFFFF' && bgHex !== '000000') fillObj = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF' + bgHex } };
+        else if (info.tagName === 'TH') fillObj = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFD9E1F2' } };
+        if (fillObj.type) excelCell.fill = fillObj;
+        var fontObj = { size: 10 };
+        if (fgHex && fgHex !== '000000') fontObj.color = { argb: 'FF' + fgHex };
+        if (info.tagName === 'TH') fontObj.bold = true;
+        excelCell.font = fontObj;
+        var hAlign = 'center';
+        if (info.textAlign === 'left' || info.textAlign === 'start') hAlign = 'left';
+        else if (info.textAlign === 'right' || info.textAlign === 'end') hAlign = 'right';
+        excelCell.alignment = { vertical: 'middle', horizontal: hAlign, wrapText: true };
+        var border = { top: { style: 'thin' }, left: { style: 'thin' }, bottom: { style: 'thin' }, right: { style: 'thin' } };
+        excelCell.border = border;
+        return { fillObj: fillObj, border: border };
+    }
+
+    var currentRow = 1;
+    topTables.forEach(function(table) {
+        if (window.getComputedStyle(table).display === 'none') return;
+        var flatRows = flattenTableRows(table);
+        flatRows.forEach(function(row) {
+            var colIndex = 1;
+            row.cells.forEach(function(info) {
+                colIndex = findNextCol(currentRow, colIndex);
+                var excelCell = worksheet.getCell(currentRow, colIndex);
+                var style = applyCellStyle(excelCell, info);
+                var rs = info.rowspan, cs = info.colspan;
+                if (rs > 1 || cs > 1) {
+                    worksheet.mergeCells(currentRow, colIndex, currentRow + rs - 1, colIndex + cs - 1);
+                    for (var mr = currentRow; mr <= currentRow + rs - 1; mr++)
+                        for (var mc = colIndex; mc <= colIndex + cs - 1; mc++) {
+                            var mc2 = worksheet.getCell(mr, mc); mc2.border = style.border;
+                            if (style.fillObj.type) mc2.fill = style.fillObj;
+                        }
+                }
+                markOccupied(currentRow, colIndex, currentRow + rs - 1, colIndex + cs - 1);
+                colIndex += cs;
+            });
+            currentRow++;
+        });
+        currentRow++;
+    });
+
+    var colCount = worksheet.columnCount;
+    var baseWidth = Math.min(Math.max(Math.round(120 / colCount), 6), 20);
+    for (var i = 1; i <= colCount; i++) worksheet.getColumn(i).width = baseWidth;
+
+    workbook.xlsx.writeBuffer().then(function(buffer) {
+        var blob = new Blob([buffer], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+        var url = window.URL.createObjectURL(blob);
+        var a = document.createElement('a'); a.href = url;
+        a.download = filePrefix + '_' + new Date().toISOString().slice(0, 10) + '.xlsx';
+        document.body.appendChild(a); a.click(); document.body.removeChild(a);
+        window.URL.revokeObjectURL(url);
+    });
+}
+
+function rgbToHex(rgb) {
+    if (!rgb || rgb === 'transparent' || rgb === 'rgba(0, 0, 0, 0)') return null;
+    var match = rgb.match(/rgba?\((\d+),\s*(\d+),\s*(\d+)/);
+    if (!match) return null;
+    return ((1 << 24) + (parseInt(match[1]) << 16) + (parseInt(match[2]) << 8) + parseInt(match[3])).toString(16).slice(1).toUpperCase();
+}
 
 </script>
 {% endblock %}

@@ -341,7 +341,7 @@
                             <td class="hasinput">
                                  <select class="form-control select2 init-select2" name="sale_type[]" style="width:100%!important;">
                                     <option value=""></option>
-                                    <option value="T">유상판매</option>
+                                    <option value="T" selected>유상판매</option>
                                     <option value="F">무상판매</option>
                                 </select>
                             </td>
@@ -379,7 +379,8 @@
                                 <select class="form-control select2 init-select2" name="s_bcnc_sn[]" style="width:100%!important;">
                                     <option value=""></option>
                                     {% for code in bcnc_list %}
-                                    <option value="{{code.value}}">{{code.value}}.{{code.label}}</option>
+                                    
+                                    <option value="{{code.value}}" {{( "selected" if code.value == 986 else "")}}>{{code.value}}.{{code.label}}</option>
                                     {% endfor %}
                                 </select>
                             </td>
@@ -395,7 +396,7 @@
                                     <option value=""></option>
                                     <option value="0">가구사</option>
                                     <option value="1">사내판매</option>
-                                    <option value="2">일반판매</option>
+                                    <option value="2" selected>일반판매</option>
                                     <option value="3">건설사판매</option>
                                     <option value="4">장기재고</option>
                                 </select>

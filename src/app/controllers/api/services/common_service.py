@@ -379,7 +379,6 @@ def get_add_dscnt_list(params):
     return result
 
 
-
 def get_s12_account_list(params, s_dlivy_de=True):
 
     query = """SELECT DATE_FORMAT(s.dlivy_de, %s) AS s_dlivy_de
@@ -1508,9 +1507,28 @@ def insert_vacation_out(params, vacation_type):
             for r in result:
                 times = times - set([int(r['todo_time'])])
 
-                g.curs.execute("UPDATE todo SET todo_text=%s WHERE todo_sn=%s", (("직근({})" if vacation_type == 8 else "출장({})").format(params['rm']), r['todo_sn']))
+                g.curs.execute(
+                    "UPDATE todo SET todo_text=%s WHERE todo_sn=%s",
+                    (
+                        ("1. 직근({})" if vacation_type == 8 else "1. 출장({})").format(
+                            params["rm"]
+                        ),
+                        r["todo_sn"],
+                    ),
+                )
             for t in list(times):
-                g.curs.execute("INSERT INTO todo(mber_sn, todo_time, todo_text, todo_de, regist_dtm, regist_sn) VALUES (%s, %s, %s, %s, NOW(), %s)", (data["mber_sn"], t, ("직근({})" if vacation_type == 8 else "출장({})").format(params['rm']), data["vacation_de"], data["mber_sn"]))
+                g.curs.execute(
+                    "INSERT INTO todo(mber_sn, todo_time, todo_text, todo_de, regist_dtm, regist_sn) VALUES (%s, %s, %s, %s, NOW(), %s)",
+                    (
+                        data["mber_sn"],
+                        t,
+                        ("1. 직근({})" if vacation_type == 8 else "1. 출장({})").format(
+                            params["rm"]
+                        ),
+                        data["vacation_de"],
+                        data["mber_sn"],
+                    ),
+                )
 
 
 def insert_vacation(params):
@@ -1546,18 +1564,45 @@ def insert_vacation(params):
             g.curs.execute("SELECT todo_sn FROM todo WHERE mber_sn=%s AND todo_de=%s AND todo_time=%s", (data["mber_sn"], data["vacation_de"], todo_time))
             result = g.curs.fetchone()
             if result:
-                g.curs.execute("UPDATE todo SET todo_text=%s WHERE todo_sn=%s", ("오전반차" if todo_time == 0 else "오후반차", result['todo_sn']))
+                g.curs.execute(
+                    "UPDATE todo SET todo_text=%s WHERE todo_sn=%s",
+                    (
+                        "1. 오전반차" if todo_time == 0 else "1. 오후반차",
+                        result["todo_sn"],
+                    ),
+                )
             else:
-                g.curs.execute("INSERT INTO todo(mber_sn, todo_time, todo_text, todo_de, regist_dtm, regist_sn) VALUES (%s, %s, %s, %s, NOW(), %s)", (data["mber_sn"], todo_time, "오전반차" if todo_time == 0 else "오후반차", data["vacation_de"], data["mber_sn"]))
+                g.curs.execute(
+                    "INSERT INTO todo(mber_sn, todo_time, todo_text, todo_de, regist_dtm, regist_sn) VALUES (%s, %s, %s, %s, NOW(), %s)",
+                    (
+                        data["mber_sn"],
+                        todo_time,
+                        "1. 오전반차" if todo_time == 0 else "1. 오후반차",
+                        data["vacation_de"],
+                        data["mber_sn"],
+                    ),
+                )
         else:
             g.curs.execute("SELECT todo_sn, todo_time FROM todo WHERE mber_sn=%s AND todo_de=%s", (data["mber_sn"], data["vacation_de"]))
             result = g.curs.fetchall()
             times = set([0, 1])
             for r in result:
                 times = times - set([int(r['todo_time'])])
-                g.curs.execute("UPDATE todo SET todo_text=%s WHERE todo_sn=%s", ("연차휴가", r['todo_sn']))
+                g.curs.execute(
+                    "UPDATE todo SET todo_text=%s WHERE todo_sn=%s",
+                    ("1. 연차휴가", r["todo_sn"]),
+                )
             for t in list(times):
-                g.curs.execute("INSERT INTO todo(mber_sn, todo_time, todo_text, todo_de, regist_dtm, regist_sn) VALUES (%s, %s, %s, %s, NOW(), %s)", (data["mber_sn"], t, "연차휴가", data["vacation_de"], data["mber_sn"]))
+                g.curs.execute(
+                    "INSERT INTO todo(mber_sn, todo_time, todo_text, todo_de, regist_dtm, regist_sn) VALUES (%s, %s, %s, %s, NOW(), %s)",
+                    (
+                        data["mber_sn"],
+                        t,
+                        "1. 연차휴가",
+                        data["vacation_de"],
+                        data["mber_sn"],
+                    ),
+                )
 
 
 def get_blueprint_goal(params):
@@ -1610,21 +1655,23 @@ def get_blueprint(params):
                 SELECT b.b_sn
                     , b.mber_sn
                     , b.stdyy
-                    , (SELECT mber_nm FROM member WHERE mber_sn=b.mber_sn) AS mber_nm
+                    , m.mber_nm AS mber_nm
+                    , (SELECT code_nm FROM code WHERE parnts_code='DEPT_CODE' AND code=m.dept_code) AS dept_nm
                     , b.b_type
-                    , IF(b_type = 0, '신규현장', '변경현장') AS b_type_nm
+                    , IF(b.b_type = 0, '신규현장', '변경현장') AS b_type_nm
                     , b.spt_nm
                     , b.b_sn AS cntrct_sn
                     , b.bcnc_nm
-                    , (SELECT code_nm FROM code WHERE parnts_code='DEPT_CODE' AND code=(SELECT dept_code FROM member WHERE mber_sn=b.bsn_mber_sn)) AS dept_nm
+                    , (SELECT code_nm FROM code WHERE parnts_code='DEPT_CODE' AND code=(SELECT dept_code FROM member WHERE mber_sn=b.bsn_mber_sn)) AS bsn_dept_nm
                     , (SELECT mber_nm FROM member WHERE mber_sn=b.bsn_mber_sn) AS bsn_mber_nm
             """
     for i in range(1, 17):
         query += ", b.b_{0} AS b_{0}".format(i)
     query += """ FROM blueprint b
+                LEFT JOIN member m ON b.mber_sn=m.mber_sn
                 WHERE 1=1
                 AND b.stdyy=%(stdyy)s
-                ORDER BY IF(mber_sn=22, 0, IF(mber_sn=23, 1, 2)), b.b_type, b.b_sn"""
+                ORDER BY IF(b.mber_sn=22, 0, IF(b.mber_sn=23, 1, 2)), b.b_type, b.b_sn"""
     g.curs.execute(query, params)
     result = g.curs.fetchall()
     return result

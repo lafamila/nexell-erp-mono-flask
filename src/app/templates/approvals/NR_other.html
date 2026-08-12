@@ -206,7 +206,7 @@
             </td>
             <td class="hasinput">
                 <input type="hidden" class="form-control text-right" data-type="number" name="samount[]"/>
-                <input type="text" class="form-control text-right" data-type="number" name="now_samount[]" readonly/>
+                <input type="text" class="form-control text-right" data-type="number" name="now_samount[]"/>
             </td>
             <td class="text-right" name="va[]"></td>
             <td class="hasinput">
@@ -445,6 +445,7 @@
                                             </select>`);
                     }
                 });
+                $(origin).find("td.hasinput input[name='now_amount[]']").attr("readonly", true);
                 $(document).find("tbody[role='equip_row']").append($(origin));
             }
             {% if init %}

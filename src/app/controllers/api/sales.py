@@ -1114,7 +1114,8 @@ def insert_BD_ms_equip():
             )
         ]
         for stock_sn, delng_sn, model_no, dlnt, prduct_ty_code in stock_sns:
-
+            if model_no.strip() == "" or dlnt == "":
+                continue
             if stock_sn == "":
                 for _ in range(int(dlnt)):
                     s_params = {

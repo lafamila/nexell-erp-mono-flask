@@ -1683,8 +1683,6 @@ def insert_RD_equipment(params):
         query = """UPDATE project SET partclr_matter=%s WHERE prjct_sn=%s"""
         if prjct["prjct_sn"] is not None:
             g.curs.execute(query, (partclr_matter, prjct["prjct_sn"]))
-        query = """UPDATE contract SET renewal=0 WHERE cntrct_sn=%s"""
-        g.curs.execute(query, (params["cntrct_sn"],))
 
 
 def insert_RD_equipment_extra(params):
@@ -1735,8 +1733,6 @@ def insert_RD_equipment_extra(params):
         query = """UPDATE project SET partclr_matter=%s WHERE prjct_sn=%s"""
         if prjct["prjct_sn"] is not None:
             g.curs.execute(query, (partclr_matter, prjct["prjct_sn"]))
-        query = """UPDATE contract SET renewal=0 WHERE cntrct_sn=%s"""
-        g.curs.execute(query, (params["cntrct_sn"],))
 
 
 def insert_equipment(params):
@@ -2390,6 +2386,25 @@ def insert_general_sales_BD(params):
                 "total_samount": total_samount,
             },
         )
+    if "option_bigo" in params and params["option_bigo"].strip() != "":
+        query = """SELECT partclr_matter FROM project WHERE prjct_sn=%s"""
+        prjct = get_project_by_cntrct_nm(params["cntrct_sn"])
+        g.curs.execute(query, (prjct["prjct_sn"],))
+        result = g.curs.fetchone()
+        if result and result["partclr_matter"]:
+            before = result["partclr_matter"]
+        else:
+            before = ""
+        partclr_matter = "{}\n\n{} {}\n{}".format(
+            before,
+            datetime.datetime.now(timezone("Asia/Seoul")).strftime("%Y-%m-%d"),
+            "일반판매",
+            params["option_bigo"],
+        )
+
+        query = """UPDATE project SET partclr_matter=%s WHERE prjct_sn=%s"""
+        if prjct["prjct_sn"] is not None:
+            g.curs.execute(query, (partclr_matter, prjct["prjct_sn"]))
 
 
 def insert_general_sales_NR(params):
@@ -2499,9 +2514,12 @@ def insert_general_sales_NR(params):
                 contract = g.curs.fetchone()
                 dept_code = contract["dept_code"]
                 bcnc_sn = contract["bcnc_sn"]
-                dept_nm = {"TS1": "공조1", "TS2": "공조2", "BI": "빌트인"}.get(
-                    dept_code, "영업"
-                )
+                dept_nm = {
+                    "TS1": "공조1",
+                    "TS2": "공조2",
+                    "BI": "빌트인",
+                    "SA": "SA",
+                }.get(dept_code, "영업")
                 now_bgn = datetime.datetime.strptime(
                     datetime.datetime.now(timezone("Asia/Seoul")).strftime("%Y-%m-01"),
                     "%Y-%m-%d",
@@ -2533,7 +2551,25 @@ def insert_general_sales_NR(params):
                 "total_samount": total_samount,
             },
         )
+    if "option_bigo" in params and params["option_bigo"].strip() != "":
+        query = """SELECT partclr_matter FROM project WHERE prjct_sn=%s"""
+        prjct = get_project_by_cntrct_nm(params["cntrct_sn"])
+        g.curs.execute(query, (prjct["prjct_sn"],))
+        result = g.curs.fetchone()
+        if result and result["partclr_matter"]:
+            before = result["partclr_matter"]
+        else:
+            before = ""
+        partclr_matter = "{}\n\n{} {}\n{}".format(
+            before,
+            datetime.datetime.now(timezone("Asia/Seoul")).strftime("%Y-%m-%d"),
+            "일반판매",
+            params["option_bigo"],
+        )
 
+        query = """UPDATE project SET partclr_matter=%s WHERE prjct_sn=%s"""
+        if prjct["prjct_sn"] is not None:
+            g.curs.execute(query, (partclr_matter, prjct["prjct_sn"]))
 
 def insert_general_sales_NR_append(params):
     general_cntrct_sn = 13053

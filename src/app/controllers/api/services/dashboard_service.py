@@ -34,7 +34,7 @@ def get_biss_summery(params):
 				FROM member m
 				LEFT OUTER JOIN (SELECT * FROM contract WHERE flaw_co>0) c
 				ON m.mber_sn = c.spt_chrg_sn
-				WHERE m.dept_code IN ('PM', 'TS1', 'TS2', 'TS3', 'OS', 'BI')
+				WHERE m.dept_code IN ('PM', 'TS1', 'TS2', 'TS3', 'OS', 'BI', 'SA')
 				AND m.mber_sttus_code = 'H'
 				) t ORDER BY t.code_ordr, t.ofcps_code, t.mber_nm"""
     g.curs.execute(query)
@@ -47,23 +47,30 @@ def get_all_member_project(params):
 				, (SELECT rate FROM pxcond WHERE cntrct_sn=c.cntrct_sn AND rate IS NOT NULL ORDER BY pxcond_mt DESC LIMIT 1) AS rate
 				, IFNULL((SELECT SUM(IFNULL(s.dlnt, 0)*IFNULL(p.dlamt, 0)) FROM account s LEFT JOIN account p ON s.cntrct_sn=p.cntrct_sn AND s.prjct_sn=p.prjct_sn AND s.cnnc_sn=p.delng_sn
 				WHERE s.cntrct_sn = c.cntrct_sn AND s.delng_se_code = 'S' AND s.delng_ty_code NOT IN ('14') AND p.delng_ty_code IN ('1', '2')), 0) AS out_amt
-				, IFNULL((SELECT SUM(IFNULL(co.puchas_amount, 0) * IFNULL(co.qy, 0) * (100 - IFNULL(co.dscnt_rt, 0)) / 100) FROM cost co WHERE co.cntrct_sn=c.cntrct_sn AND co.cntrct_execut_code = 'C'), 0) AS cnt_amt				
+				, IFNULL(cs_a.cnt_amt, 0) AS cnt_amt
 				, IFNULL((SELECT SUM(IFNULL(s.dlnt, 0)) FROM account s LEFT JOIN account p ON s.cntrct_sn=p.cntrct_sn AND s.prjct_sn=p.prjct_sn AND s.cnnc_sn=p.delng_sn
 				WHERE s.cntrct_sn = c.cntrct_sn AND s.delng_se_code = 'S' AND s.delng_ty_code NOT IN ('14') AND p.delng_ty_code IN ('1', '2')), 0) AS out_qy
-				, IFNULL((SELECT SUM(IFNULL(co.qy, 0)) FROM cost co WHERE co.cntrct_sn=c.cntrct_sn AND co.cntrct_execut_code = 'C'), 0) AS cnt_qy				
-				, CASE WHEN c.prjct_ty_code ='BF' THEN c.rate 
+				, IFNULL(cs_a.cnt_qy, 0) AS cnt_qy
+				, CASE WHEN c.prjct_ty_code ='BF' THEN c.rate
 				WHEN c.prjct_ty_code = 'BD' THEN 0.0
 				ELSE (SELECT rate FROM pxcond WHERE cntrct_sn=c.cntrct_sn AND rate IS NOT NULL ORDER BY pxcond_mt DESC LIMIT 1)
-				END AS new_rate				
+				END AS new_rate
 				, c.prjct_ty_code
 				, IFNULL(s.amt, 0) AS s_sum
 				, IFNULL(s1.amt, 0) AS s1_sum
-				
+
 				FROM contract c
 				LEFT OUTER JOIN (SELECT SUM(IFNULL(splpc_am, 0) + IFNULL(vat, 0)) AS amt, cntrct_sn FROM taxbil WHERE delng_se_code='S1' GROUP BY cntrct_sn) s1
 				ON s1.cntrct_sn=c.cntrct_sn
 				LEFT OUTER JOIN (SELECT SUM(IFNULL(splpc_am, 0) + IFNULL(vat, 0)) AS amt, cntrct_sn FROM taxbil WHERE delng_se_code='S' GROUP BY cntrct_sn) s
 				ON s.cntrct_sn=c.cntrct_sn
+				LEFT JOIN (
+					SELECT co.cntrct_sn
+						, SUM(CASE WHEN co.cntrct_execut_code = 'C' THEN IFNULL(co.puchas_amount,0)*IFNULL(co.qy,0)*(100-IFNULL(co.dscnt_rt,0))/100 ELSE 0 END) AS cnt_amt
+						, SUM(CASE WHEN co.cntrct_execut_code = 'C' THEN IFNULL(co.qy,0) ELSE 0 END) AS cnt_qy
+					FROM cost co
+					GROUP BY co.cntrct_sn
+				) cs_a ON cs_a.cntrct_sn = c.cntrct_sn
 				WHERE c.progrs_sttus_code IN ('P', 'S')
 				AND c.prjct_creat_at = 'Y'
 				"""
@@ -217,7 +224,7 @@ def get_completed_suju(params):
 				ON c.bsn_chrg_sn = m.mber_sn
 				LEFT JOIN code co
 				ON co.parnts_code = 'DEPT_CODE' AND co.code = m.dept_code
-				WHERE (m.dept_code LIKE 'TS%%' OR m.dept_code LIKE 'BI%%' OR m.dept_code='NE' OR m.dept_code IN ('ST', 'EL', 'CT', 'MA'))
+				WHERE (m.dept_code LIKE 'TS%%' OR m.dept_code LIKE 'BI%%' OR m.dept_code='NE' OR m.dept_code IN ('ST', 'EL', 'CT', 'MA', 'SA', 'HV'))
 				AND m.mber_sttus_code = 'H'
 				AND cst.cost_date BETWEEN '{0} 00:00:00' AND '{1} 23:59:59'
 				AND (cst.cntrct_execut_code IN ('A', 'B', 'C'))
@@ -245,7 +252,7 @@ def get_completed_va(params):
 				, c.spt_nm
 				, (SELECT SUM(IFNULL(splpc_am, 0)+IFNULL(vat, 0)) FROM taxbil WHERE delng_se_code IN ('S', 'S1', 'S2', 'S3', 'S4') AND pblicte_de BETWEEN '{0}' AND '{1}' AND cntrct_sn=c.cntrct_sn) AS s1
 				, (SELECT SUM(IFNULL(p.dlamt * p.dlnt, 0)) FROM account p LEFT JOIN account s ON p.delng_sn=s.cnnc_sn WHERE s.delng_ty_code NOT IN ('14') AND p.delng_ty_code IN ('1','2','4', '61', '64') AND p.delng_se_code IN ('P', 'P1') AND p.ddt_man BETWEEN '{0}' AND '{1}' AND p.cntrct_sn=c.cntrct_sn) AS p1
-				, (SELECT SUM(IFNULL(splpc_am, 0)+IFNULL(vat, 0)) FROM taxbil WHERE delng_se_code IN ('P', 'P1') AND pblicte_de BETWEEN '{0}' AND '{1}' AND bcnc_nm <> ''  AND cntrct_sn=c.cntrct_sn AND (c.prjct_ty_code <> 'RD' OR IFNULL(rm, '') NOT IN ('type1', 'type5', '', 'end', 'start'))) AS p3
+				, (SELECT SUM(IFNULL(splpc_am, 0)+IFNULL(vat, 0)) FROM taxbil WHERE delng_se_code IN ('P', 'P1') AND pblicte_de BETWEEN '{0}' AND '{1}' AND bcnc_nm <> ''  AND cntrct_sn=c.cntrct_sn AND (c.prjct_ty_code <> 'RD' OR IFNULL(rm, '') NOT IN ('type1', 'type2', 'type3', 'type5', '', 'end', 'start'))) AS p3
 				, 0 AS s2
 				, (SELECT IFNULL(SUM(IFNULL(s.dlnt, 0)*IFNULL(s.dlamt, 0)),0) FROM account p JOIN account s ON s.cnnc_sn=p.delng_sn WHERE s.ddt_man BETWEEN '{0} 00:00:00' AND '{1} 23:59:59' AND s.delng_se_code = 'S' AND s.delng_ty_code NOT IN ('14') AND p.delng_ty_code = '3' AND p.cntrct_sn=c.cntrct_sn) AS p2
 				, 1 AS s_order
@@ -359,7 +366,7 @@ def get_completed_suju_b(params):
                     LEFT JOIN code co
                     ON co.parnts_code = 'DEPT_CODE' AND co.code = m.dept_code
 				WHERE 1=1
-                    AND (m.dept_code LIKE 'TS%%' OR m.dept_code LIKE 'BI%%' OR m.dept_code='NE' OR m.dept_code IN ('ST', 'EL', 'CT', 'MA'))
+                    AND (m.dept_code LIKE 'TS%%' OR m.dept_code LIKE 'BI%%' OR m.dept_code='NE' OR m.dept_code IN ('ST', 'EL', 'CT', 'MA', 'SA', 'HV'))
                     AND m.mber_sttus_code = 'H'
                     AND cst.cntrct_execut_code IN ('B', 'C')
                     AND c.PROGRS_STTUS_CODE IN ('B')
@@ -441,13 +448,13 @@ def get_kisung_suju(params):
 				, GET_SUJU_AMOUNT(CONCAT(SUBSTRING(%(s_pxcond_mt)s,1,4),'-12-01'), mb.mber_sn, 'A') AS total
 				FROM (SELECT * FROM member WHERE mber_sttus_code='H') mb
 				WHERE 1
-				AND (mb.dept_code IN ('TS1', 'TS2') OR mb.dept_code LIKE 'BI%%' OR mb.dept_code='NE' OR mb.dept_code IN ('ST', 'EL', 'CT', 'MA'))
+				AND (mb.dept_code IN ('TS1', 'TS2') OR mb.dept_code LIKE 'BI%%' OR mb.dept_code='NE' OR mb.dept_code IN ('ST', 'EL', 'CT', 'MA', 'SA', 'HV'))
 				) t
 				GROUP BY t.dept
 				) sj
 				JOIN (SELECT parnts_code, code, code_nm, code_ordr FROM code WHERE 1=1 UNION SELECT 'GOAL_DEPT_CODE' AS parnts_code, 'ETC' AS code, '기타' AS code_nm, 999 AS code_ordr FROM code) cd
 				ON cd.parnts_code='GOAL_DEPT_CODE' AND cd.code=sj.dept
-				ORDER BY IF(sj.dept = 'ST', 0, 1), cd.code_ordr, sj.sort"""
+				ORDER BY IF(sj.dept = 'ST', 0, IF(sj.dept = 'HV', 1, IF(sj.dept = 'SA', 2, IF(sj.dept = 'NE', 3, 4)))), cd.code_ordr, sj.sort"""
     g.curs.execute(query, params)
     result = g.curs.fetchall()
     print(result)
@@ -541,7 +548,7 @@ def get_kisung_sales(params):
 				) sj
 				JOIN (SELECT parnts_code, code, code_nm, code_ordr FROM code WHERE 1=1 UNION SELECT 'GOAL_DEPT_CODE' AS parnts_code, 'ETC' AS code, '기타' AS code_nm, 999 AS code_ordr FROM code) cd
 				ON cd.parnts_code='GOAL_DEPT_CODE' AND cd.code=sj.dept
-				ORDER BY cd.code_ordr, sj.sort"""
+				ORDER BY IF(sj.dept = 'ST', 0, IF(sj.dept = 'HV', 1, IF(sj.dept = 'SA', 2, IF(sj.dept = 'NE', 3, 4)))), cd.code_ordr, sj.sort"""
     g.curs.execute(query, params)
     result = g.curs.fetchall()
     return result
@@ -590,23 +597,77 @@ def get_kisung_va(params):
 				, SUM(t.m12) AS m12
 				, SUM(t.total) AS total
 				FROM (
-				SELECT IF(mb.dept_code IN ('EL','CT', 'MA'), 'ETC', mb.dept_code) AS dept
-				, SUM(GET_VA_MONTH_AMOUNT(CONCAT(SUBSTRING(%(s_pxcond_mt)s,1,4),'-01'), mb.mber_sn)) AS m01
-				, SUM(GET_VA_MONTH_AMOUNT(CONCAT(SUBSTRING(%(s_pxcond_mt)s,1,4),'-02'), mb.mber_sn)) AS m02
-				, SUM(GET_VA_MONTH_AMOUNT(CONCAT(SUBSTRING(%(s_pxcond_mt)s,1,4),'-03'), mb.mber_sn)) AS m03
-				, SUM(GET_VA_MONTH_AMOUNT(CONCAT(SUBSTRING(%(s_pxcond_mt)s,1,4),'-04'), mb.mber_sn)) AS m04
-				, SUM(GET_VA_MONTH_AMOUNT(CONCAT(SUBSTRING(%(s_pxcond_mt)s,1,4),'-05'), mb.mber_sn)) AS m05
-				, SUM(GET_VA_MONTH_AMOUNT(CONCAT(SUBSTRING(%(s_pxcond_mt)s,1,4),'-06'), mb.mber_sn)) AS m06
-				, SUM(GET_VA_MONTH_AMOUNT(CONCAT(SUBSTRING(%(s_pxcond_mt)s,1,4),'-07'), mb.mber_sn)) AS m07
-				, SUM(GET_VA_MONTH_AMOUNT(CONCAT(SUBSTRING(%(s_pxcond_mt)s,1,4),'-08'), mb.mber_sn)) AS m08
-				, SUM(GET_VA_MONTH_AMOUNT(CONCAT(SUBSTRING(%(s_pxcond_mt)s,1,4),'-09'), mb.mber_sn)) AS m09
-				, SUM(GET_VA_MONTH_AMOUNT(CONCAT(SUBSTRING(%(s_pxcond_mt)s,1,4),'-10'), mb.mber_sn)) AS m10
-				, SUM(GET_VA_MONTH_AMOUNT(CONCAT(SUBSTRING(%(s_pxcond_mt)s,1,4),'-11'), mb.mber_sn)) AS m11
-				, SUM(GET_VA_MONTH_AMOUNT(CONCAT(SUBSTRING(%(s_pxcond_mt)s,1,4),'-12'), mb.mber_sn)) AS m12
-				, SUM(GET_VA_TOTAL_AMOUNT(CONCAT(SUBSTRING(%(s_pxcond_mt)s,1,4),'-12'), mb.mber_sn)) AS total
-				FROM (SELECT * FROM member WHERE mber_sttus_code='H') mb
-				WHERE (mb.dept_code IN ('TS1', 'TS2') OR mb.dept_code LIKE 'BI%%' OR mb.dept_code='NE' OR mb.dept_code IN ('EL', 'CT', 'MA'))
-				GROUP BY dept
+				SELECT va_data.dept
+				, SUM(IF(va_data.mm=1, va_data.va, 0)) AS m01
+				, SUM(IF(va_data.mm=2, va_data.va, 0)) AS m02
+				, SUM(IF(va_data.mm=3, va_data.va, 0)) AS m03
+				, SUM(IF(va_data.mm=4, va_data.va, 0)) AS m04
+				, SUM(IF(va_data.mm=5, va_data.va, 0)) AS m05
+				, SUM(IF(va_data.mm=6, va_data.va, 0)) AS m06
+				, SUM(IF(va_data.mm=7, va_data.va, 0)) AS m07
+				, SUM(IF(va_data.mm=8, va_data.va, 0)) AS m08
+				, SUM(IF(va_data.mm=9, va_data.va, 0)) AS m09
+				, SUM(IF(va_data.mm=10, va_data.va, 0)) AS m10
+				, SUM(IF(va_data.mm=11, va_data.va, 0)) AS m11
+				, SUM(IF(va_data.mm=12, va_data.va, 0)) AS m12
+				, SUM(va_data.va) AS total
+				FROM (
+					SELECT IF(m.dept_code IN ('EL','CT','MA'), 'ETC', m.dept_code) AS dept,
+						MONTH(t.pblicte_de) AS mm,
+						IFNULL(t.splpc_am, 0) + IFNULL(t.vat, 0) AS va
+					FROM taxbil t
+					LEFT JOIN contract c ON t.cntrct_sn = c.cntrct_sn
+					LEFT JOIN member m ON c.spt_chrg_sn = m.mber_sn
+					LEFT JOIN bcnc b ON t.pblicte_trget_sn = b.bcnc_sn
+					WHERE t.delng_se_code IN ('S','S1','S2','S3','S4')
+					AND t.pblicte_de BETWEEN CONCAT(SUBSTRING(%(s_pxcond_mt)s,1,4),'-01-01') AND CONCAT(SUBSTRING(%(s_pxcond_mt)s,1,4),'-12-31')
+					AND b.bcnc_nm <> '' AND c.cntrct_sn IS NOT NULL
+					AND m.mber_sttus_code = 'H'
+					AND (m.dept_code IN ('TS1','TS2') OR m.dept_code LIKE 'BI%%' OR m.dept_code='NE' OR m.dept_code IN ('EL','CT','MA'))
+					UNION ALL
+					SELECT IF(m.dept_code IN ('EL','CT','MA'), 'ETC', m.dept_code) AS dept,
+						MONTH(t.pblicte_de) AS mm,
+						-(IF(c.prjct_ty_code = 'RD' AND IFNULL(t.rm, '') IN ('type1','type2', 'type3', 'type5','','end','start'), 0, IFNULL(t.splpc_am, 0) + IFNULL(t.vat, 0))) AS va
+					FROM taxbil t
+					LEFT JOIN contract c ON t.cntrct_sn = c.cntrct_sn
+					LEFT JOIN member m ON c.spt_chrg_sn = m.mber_sn
+					LEFT JOIN bcnc b ON t.pblicte_trget_sn = b.bcnc_sn
+					WHERE t.delng_se_code IN ('P','P1')
+					AND t.pblicte_de BETWEEN CONCAT(SUBSTRING(%(s_pxcond_mt)s,1,4),'-01-01') AND CONCAT(SUBSTRING(%(s_pxcond_mt)s,1,4),'-12-31')
+					AND b.bcnc_nm <> '' AND c.cntrct_sn IS NOT NULL
+					AND m.mber_sttus_code = 'H'
+					AND (m.dept_code IN ('TS1','TS2') OR m.dept_code LIKE 'BI%%' OR m.dept_code='NE' OR m.dept_code IN ('EL','CT','MA'))
+					UNION ALL
+					SELECT IF(m.dept_code IN ('EL','CT','MA'), 'ETC', m.dept_code) AS dept,
+						MONTH(a.ddt_man) AS mm,
+						-(IFNULL(a.dlnt * a.dlamt, 0)) AS va
+					FROM account a
+					JOIN contract c ON a.cntrct_sn = c.cntrct_sn
+					JOIN member m ON c.spt_chrg_sn = m.mber_sn
+					LEFT OUTER JOIN account s ON s.cnnc_sn = a.delng_sn
+					WHERE a.delng_se_code = 'P'
+					AND a.ddt_man BETWEEN CONCAT(SUBSTRING(%(s_pxcond_mt)s,1,4),'-01-01') AND CONCAT(SUBSTRING(%(s_pxcond_mt)s,1,4),'-12-31')
+					AND m.mber_sttus_code = 'H'
+					AND (m.dept_code IN ('TS1','TS2') OR m.dept_code LIKE 'BI%%' OR m.dept_code='NE' OR m.dept_code IN ('EL','CT','MA'))
+					AND a.delng_ty_code IN ('1','2','4','61','64')
+					AND s.delng_ty_code NOT IN ('14')
+					UNION ALL
+					SELECT IF(m.dept_code IN ('EL','CT','MA'), 'ETC', m.dept_code) AS dept,
+						MONTH(sa.ddt_man) AS mm,
+						-(IFNULL(sa.dlnt * sa.dlamt, 0)) AS va
+					FROM account sa
+					JOIN account pa ON sa.ctmmny_sn=pa.ctmmny_sn AND sa.cntrct_sn=pa.cntrct_sn AND sa.cnnc_sn=pa.delng_sn
+					JOIN contract c ON sa.cntrct_sn=c.cntrct_sn
+					JOIN member m ON c.spt_chrg_sn = m.mber_sn
+					JOIN (SELECT DISTINCT cntrct_sn, purchsofc_sn, cntrct_execut_code FROM cost) ct ON pa.cntrct_sn=ct.cntrct_sn AND pa.bcnc_sn=ct.purchsofc_sn AND ct.cntrct_execut_code='E'
+					WHERE sa.delng_se_code = 'S'
+					AND sa.ddt_man BETWEEN CONCAT(SUBSTRING(%(s_pxcond_mt)s,1,4),'-01-01') AND CONCAT(SUBSTRING(%(s_pxcond_mt)s,1,4),'-12-31')
+					AND m.mber_sttus_code = 'H'
+					AND (m.dept_code IN ('TS1','TS2') OR m.dept_code LIKE 'BI%%' OR m.dept_code='NE' OR m.dept_code IN ('EL','CT','MA'))
+					AND pa.delng_ty_code IN ('3')
+					AND sa.delng_ty_code NOT IN ('14')
+				) va_data
+				GROUP BY va_data.dept
 				UNION
 				SELECT IF(mb.dept_code IN ('EL','CT', 'MA'), 'ETC', mb.dept_code) AS dept
 				, SUM(1m) AS m01
@@ -634,7 +695,7 @@ def get_kisung_va(params):
 				) sj
 				JOIN (SELECT parnts_code, code, code_nm, code_ordr FROM code WHERE 1=1 UNION SELECT 'GOAL_DEPT_CODE' AS parnts_code, 'ETC' AS code, '기타' AS code_nm, 999 AS code_ordr FROM code) cd
 				ON cd.parnts_code='GOAL_DEPT_CODE' AND cd.code=sj.dept
-				ORDER BY cd.code_ordr, sj.sort"""
+				ORDER BY IF(sj.dept = 'ST', 0, IF(sj.dept = 'HV', 1, IF(sj.dept = 'SA', 2, IF(sj.dept = 'NE', 3, 4)))), cd.code_ordr, sj.sort"""
     g.curs.execute(query, params)
     result = g.curs.fetchall()
     return result
@@ -661,24 +722,26 @@ def get_projects_by_dept_member(params):
 				, prjct_ty_code
 				, IFNULL((SELECT SUM(IFNULL(s.dlnt, 0)*IFNULL(p.dlamt, 0)) FROM account s LEFT JOIN account p ON s.cntrct_sn=p.cntrct_sn AND s.prjct_sn=p.prjct_sn AND s.cnnc_sn=p.delng_sn
 				WHERE s.cntrct_sn = c.cntrct_sn AND s.delng_se_code = 'S' AND s.delng_ty_code NOT IN ('14') AND p.delng_ty_code IN ('1', '2')), 0) AS out_amt
-				, IFNULL((SELECT SUM(IFNULL(co.puchas_amount, 0) * IFNULL(co.qy, 0) * (100 - IFNULL(co.dscnt_rt, 0)) / 100) FROM cost co WHERE co.cntrct_sn=c.cntrct_sn AND co.cntrct_execut_code = 'C'), 0) AS cnt_amt				
+				, IFNULL(cs_a2.cnt_amt, 0) AS cnt_amt
 				, IFNULL((SELECT SUM(IFNULL(s.dlnt, 0)) FROM account s LEFT JOIN account p ON s.cntrct_sn=p.cntrct_sn AND s.prjct_sn=p.prjct_sn AND s.cnnc_sn=p.delng_sn
 				WHERE s.cntrct_sn = c.cntrct_sn AND s.delng_se_code = 'S' AND s.delng_ty_code NOT IN ('14') AND p.delng_ty_code IN ('1', '2')), 0) AS out_qy
-				, IFNULL((SELECT SUM(IFNULL(co.qy, 0)) FROM cost co WHERE co.cntrct_sn=c.cntrct_sn AND co.cntrct_execut_code = 'C'), 0) AS cnt_qy				
+				, IFNULL(cs_a2.cnt_qy, 0) AS cnt_qy
 				, (SELECT code_nm FROM code WHERE ctmmny_sn=1 AND parnts_code='PRJCT_TY_CODE' AND code=c.prjct_ty_code) AS prjct_ty_nm
 				, CONCAT(DATE_FORMAT(cntrwk_bgnde, '%%Y-%%m'),'~',DATE_FORMAT(cntrwk_endde, '%%Y-%%m')) AS cntrwk_period
 				, (SELECT rate FROM pxcond WHERE cntrct_sn=c.cntrct_sn AND rate IS NOT NULL ORDER BY pxcond_mt DESC LIMIT 1) AS rate
-				, CASE WHEN c.prjct_ty_code ='BF' THEN c.rate 
+				, CASE WHEN c.prjct_ty_code ='BF' THEN c.rate
 				WHEN c.prjct_ty_code = 'BD' THEN 0.0
 				ELSE (SELECT rate FROM pxcond WHERE cntrct_sn=c.cntrct_sn AND rate IS NOT NULL ORDER BY pxcond_mt DESC LIMIT 1)
 				END AS new_rate
-				, (SELECT SUM(IFNULL(co.qy*co.puchas_amount, 0)) FROM cost co WHERE co.cntrct_sn=c.cntrct_sn AND co.cntrct_execut_code='E' AND co.ct_se_code NOT IN ('61','62', '63','7', '8', '10')) AS exec_sum
-				, (SELECT SUM(CASE WHEN co.ct_se_code IN ('1','2','4') THEN GET_ACCOUNT_COMPLETE_AMOUNT(c.cntrct_sn, co.purchsofc_sn, 'P', %(s_pxcond_mt)s)
+				, IFNULL(cs_a2.exec_sum, 0) AS exec_sum
+				, (SELECT SUM(CASE WHEN co.purchsofc_sn IS NULL THEN 0
+				WHEN co.ct_se_code IN ('1','2','4') THEN GET_ACCOUNT_COMPLETE_AMOUNT(c.cntrct_sn, co.purchsofc_sn, 'P', %(s_pxcond_mt)s)
 				WHEN co.ct_se_code IN ('3') THEN GET_ACCOUNT_COMPLETE_AMOUNT(c.cntrct_sn, co.purchsofc_sn, 'S', %(s_pxcond_mt)s)
 				WHEN co.ct_se_code IN ('8') THEN GET_PXCOND_COMPLETE_AMOUNT(c.cntrct_sn, co.purchsofc_sn, 'S', %(s_pxcond_mt)s)
 				ELSE GET_TAXBIL_COMPLETE_AMOUNT(c.cntrct_sn, co.purchsofc_sn, co.cntrct_execut_code, %(s_pxcond_mt)s)
 				END) FROM cost co WHERE co.cntrct_sn=c.cntrct_sn AND co.cntrct_execut_code='E' AND co.ct_se_code NOT IN ('61','62', '63','7', '8', '10')) AS complete_sum
-				, (SELECT SUM(CASE WHEN co.ct_se_code IN ('1','2','4') THEN GET_ACCOUNT_EXCUT_AMOUNT(c.cntrct_sn, co.purchsofc_sn, 'P', %(s_pxcond_mt)s)
+				, (SELECT SUM(CASE WHEN co.purchsofc_sn IS NULL THEN 0
+				WHEN co.ct_se_code IN ('1','2','4') THEN GET_ACCOUNT_EXCUT_AMOUNT(c.cntrct_sn, co.purchsofc_sn, 'P', %(s_pxcond_mt)s)
 				WHEN co.ct_se_code IN ('3') THEN GET_ACCOUNT_EXCUT_AMOUNT(c.cntrct_sn, co.purchsofc_sn, 'S', %(s_pxcond_mt)s)
 				WHEN co.ct_se_code IN ('8') THEN GET_PXCOND_EXCUT_AMOUNT(c.cntrct_sn, co.purchsofc_sn, co.cntrct_execut_code, %(s_pxcond_mt)s)
 				ELSE GET_TAXBIL_EXCUT_AMOUNT(c.cntrct_sn, co.purchsofc_sn, co.cntrct_execut_code, %(s_pxcond_mt)s)
@@ -692,7 +755,7 @@ def get_projects_by_dept_member(params):
                     SELECT IFNULL(
                         SUM(
                             IF( c.prjct_ty_code <> 'BF',
-                                IF ( c.prjct_ty_code = 'NR' , 
+                                IF ( c.prjct_ty_code IN ('NR', 'SA') , 
                                     IF( c.progrs_sttus_code <> 'B', 
                                         IF( cst.cntrct_execut_code = 'B' or cst.extra_sn < ct.max_sn,
                                             0, 
@@ -718,13 +781,21 @@ def get_projects_by_dept_member(params):
 				ON s1.cntrct_sn=c.cntrct_sn
 				LEFT OUTER JOIN (SELECT SUM(IFNULL(splpc_am, 0) + IFNULL(vat, 0)) AS amt, cntrct_sn FROM taxbil WHERE delng_se_code='S' GROUP BY cntrct_sn) s
 				ON s.cntrct_sn=c.cntrct_sn
+				LEFT JOIN (
+					SELECT co.cntrct_sn
+						, SUM(CASE WHEN co.cntrct_execut_code = 'C' THEN IFNULL(co.puchas_amount,0)*IFNULL(co.qy,0)*(100-IFNULL(co.dscnt_rt,0))/100 ELSE 0 END) AS cnt_amt
+						, SUM(CASE WHEN co.cntrct_execut_code = 'C' THEN IFNULL(co.qy,0) ELSE 0 END) AS cnt_qy
+						, SUM(CASE WHEN co.cntrct_execut_code = 'E' AND co.ct_se_code NOT IN ('61','62','63','7','8','10') THEN IFNULL(co.qy*co.puchas_amount,0) ELSE 0 END) AS exec_sum
+					FROM cost co
+					GROUP BY co.cntrct_sn
+				) cs_a2 ON cs_a2.cntrct_sn = c.cntrct_sn
 				WHERE 1=1
 				AND c.progrs_sttus_code IN ('P', 'B', 'N')
 				AND c.prjct_creat_at = 'Y'
 				"""
     if "s_dept_code" in data:
         if data["s_dept_code"] == "all":
-            query += " AND (m.dept_code LIKE 'TS%%' OR m.dept_code = 'BI') "
+            query += " AND (m.dept_code LIKE 'TS%%' OR m.dept_code = 'BI' OR m.dept_code = 'SA') "
         else:
             query += " AND m.dept_code = %(s_dept_code)s "
     if "s_mber_sn" in data:
@@ -783,14 +854,10 @@ def get_extra_goal_contract(params):
                     , (SELECT bcnc_nm FROM bcnc WHERE bcnc_sn=c.bcnc_sn) AS bcnc_nm
                     , IFNULL((SELECT dashboard_data FROM dashboard WHERE dashboard_date='{2}' AND dashboard_column=IF(d.amt_ty_code='2', 'valueS', 'valueT') AND dashboard_row=d.cntrct_sn), '') AS dashboard_value
                     , IFNULL((SELECT dashboard_data FROM dashboard WHERE dashboard_date='{2}' AND dashboard_column=IF(d.amt_ty_code='2', 'rmS', 'rmT') AND dashboard_row=d.cntrct_sn), '') AS dashboard_rm
-                    , CASE WHEN c.prjct_ty_code IN ('NR', 'RD', 'RF') THEN
-                    (SELECT IFNULL(SUM(IFNULL(co.QY, 0)*IFNULL(co.SALAMT,0)),0) FROM cost co WHERE co.cntrct_sn = c.cntrct_sn AND co.cntrct_execut_code IN ('A', 'C'))
-                    WHEN c.prjct_ty_code IN ('BF') AND c.progrs_sttus_code <> 'B' THEN
-                    (SELECT IFNULL(SUM(ROUND(IFNULL(co.QY, 0)*IFNULL(co.puchas_amount,0)*0.01*(100.0-IFNULL(co.dscnt_rt, 0))*IFNULL(co.fee_rt, 0)*0.01)),0) FROM cost co WHERE co.cntrct_sn = c.cntrct_sn AND co.cntrct_execut_code IN ('C'))
-                    WHEN c.prjct_ty_code IN ('BD') AND c.progrs_sttus_code <> 'B' THEN
-                    (SELECT IFNULL(SUM(IFNULL(co.QY, 0)*IFNULL(co.SALAMT,0)),0) FROM cost co WHERE co.cntrct_sn = c.cntrct_sn AND co.cntrct_execut_code IN ('A', 'C'))
-                    WHEN c.prjct_ty_code IN ('BD') AND c.progrs_sttus_code = 'B' THEN
-                    (SELECT IFNULL(SUM(IFNULL(co.QY, 0)*IFNULL(co.SALAMT,0)),0) FROM cost co WHERE co.cntrct_sn = c.cntrct_sn AND (co.cost_date > '0000-00-00') AND co.cntrct_execut_code IN ('C'))
+                    , CASE WHEN c.prjct_ty_code IN ('NR', 'RD', 'RF') THEN IFNULL(cs_a3.all_ac_salamt, 0)
+                    WHEN c.prjct_ty_code IN ('BF') AND c.progrs_sttus_code <> 'B' THEN IFNULL(cs_a3.all_c_bf_amt, 0)
+                    WHEN c.prjct_ty_code IN ('BD') AND c.progrs_sttus_code <> 'B' THEN IFNULL(cs_a3.all_ac_salamt, 0)
+                    WHEN c.prjct_ty_code IN ('BD') AND c.progrs_sttus_code = 'B' THEN IFNULL(cs_a3.all_c_bd_done, 0)
                     ELSE 0
                     END AS cntrct_amount
                     , CASE d.amt_ty_code
@@ -805,7 +872,15 @@ def get_extra_goal_contract(params):
                     WHEN '3' THEN IFNULL((SELECT IFNULL(SUM(IFNULL(t.splpc_am, 0) + IFNULL(vat, 0)), 0) FROM taxbil t LEFT JOIN bcnc b ON t.pblicte_trget_sn=b.bcnc_sn WHERE t.delng_se_code IN ('S', 'S1', 'S2', 'S3' ,'S4') AND t.pblicte_de BETWEEN '{3}' AND '{4}' AND b.bcnc_nm <> '' AND t.cntrct_sn=c.cntrct_sn), 0)
                     END AS amount
                     FROM dashboard_month d
-                    LEFT JOIN contract c ON d.cntrct_sn=c.cntrct_sn   
+                    LEFT JOIN contract c ON d.cntrct_sn=c.cntrct_sn
+                    LEFT JOIN (
+                        SELECT co.cntrct_sn
+                            , SUM(CASE WHEN co.cntrct_execut_code IN ('A','C') THEN IFNULL(co.QY,0)*IFNULL(co.SALAMT,0) ELSE 0 END) AS all_ac_salamt
+                            , SUM(CASE WHEN co.cntrct_execut_code IN ('C') THEN ROUND(IFNULL(co.QY,0)*IFNULL(co.puchas_amount,0)*0.01*(100.0-IFNULL(co.dscnt_rt,0))*IFNULL(co.fee_rt,0)*0.01) ELSE 0 END) AS all_c_bf_amt
+                            , SUM(CASE WHEN co.cntrct_execut_code IN ('C') AND co.cost_date > '0000-00-00' THEN IFNULL(co.QY,0)*IFNULL(co.SALAMT,0) ELSE 0 END) AS all_c_bd_done
+                        FROM cost co
+                        GROUP BY co.cntrct_sn
+                    ) cs_a3 ON cs_a3.cntrct_sn = c.cntrct_sn
                     WHERE 1=1
                     AND amt_ty_code IN ('2', '3')
                     AND stdyy='{0}'
@@ -842,14 +917,10 @@ def get_goal_contract(params):
                     , (SELECT bcnc_nm FROM bcnc WHERE bcnc_sn=c.bcnc_sn) AS bcnc_nm
                     , IFNULL((SELECT dashboard_data FROM dashboard WHERE dashboard_date='{2}' AND dashboard_column=IF(g.amt_ty_code='2', 'valueS', 'valueT') AND dashboard_row=g.cntrct_sn), '') AS dashboard_value
                     , IFNULL((SELECT dashboard_data FROM dashboard WHERE dashboard_date='{2}' AND dashboard_column=IF(g.amt_ty_code='2', 'rmS', 'rmT') AND dashboard_row=g.cntrct_sn), '') AS dashboard_rm
-                    , CASE WHEN c.prjct_ty_code IN ('NR', 'RD', 'RF') THEN
-                    (SELECT IFNULL(SUM(IFNULL(co.QY, 0)*IFNULL(co.SALAMT,0)),0) FROM cost co WHERE co.cntrct_sn = c.cntrct_sn AND co.cntrct_execut_code IN ('A', 'C'))
-                    WHEN c.prjct_ty_code IN ('BF') AND c.progrs_sttus_code <> 'B' THEN
-                    (SELECT IFNULL(SUM(ROUND(IFNULL(co.QY, 0)*IFNULL(co.puchas_amount,0)*0.01*(100.0-IFNULL(co.dscnt_rt, 0))*IFNULL(co.fee_rt, 0)*0.01)),0) FROM cost co WHERE co.cntrct_sn = c.cntrct_sn AND co.cntrct_execut_code IN ('C'))
-                    WHEN c.prjct_ty_code IN ('BD') AND c.progrs_sttus_code <> 'B' THEN
-                    (SELECT IFNULL(SUM(IFNULL(co.QY, 0)*IFNULL(co.SALAMT,0)),0) FROM cost co WHERE co.cntrct_sn = c.cntrct_sn AND co.cntrct_execut_code IN ('A', 'C'))
-                    WHEN c.prjct_ty_code IN ('BD') AND c.progrs_sttus_code = 'B' THEN
-                    (SELECT IFNULL(SUM(IFNULL(co.QY, 0)*IFNULL(co.SALAMT,0)),0) FROM cost co WHERE co.cntrct_sn = c.cntrct_sn AND (co.cost_date > '0000-00-00') AND co.cntrct_execut_code IN ('C'))
+                    , CASE WHEN c.prjct_ty_code IN ('NR', 'RD', 'RF') THEN IFNULL(cs_a4.all_ac_salamt, 0)
+                    WHEN c.prjct_ty_code IN ('BF') AND c.progrs_sttus_code <> 'B' THEN IFNULL(cs_a4.all_c_bf_amt, 0)
+                    WHEN c.prjct_ty_code IN ('BD') AND c.progrs_sttus_code <> 'B' THEN IFNULL(cs_a4.all_ac_salamt, 0)
+                    WHEN c.prjct_ty_code IN ('BD') AND c.progrs_sttus_code = 'B' THEN IFNULL(cs_a4.all_c_bd_done, 0)
                     ELSE 0
                     END AS cntrct_amount
                     , CASE g.amt_ty_code
@@ -868,6 +939,14 @@ def get_goal_contract(params):
                     ON g.mber_sn=m.mber_sn
                     LEFT JOIN contract c
                     ON g.cntrct_sn=c.cntrct_sn
+                    LEFT JOIN (
+                        SELECT co.cntrct_sn
+                            , SUM(CASE WHEN co.cntrct_execut_code IN ('A','C') THEN IFNULL(co.QY,0)*IFNULL(co.SALAMT,0) ELSE 0 END) AS all_ac_salamt
+                            , SUM(CASE WHEN co.cntrct_execut_code IN ('C') THEN ROUND(IFNULL(co.QY,0)*IFNULL(co.puchas_amount,0)*0.01*(100.0-IFNULL(co.dscnt_rt,0))*IFNULL(co.fee_rt,0)*0.01) ELSE 0 END) AS all_c_bf_amt
+                            , SUM(CASE WHEN co.cntrct_execut_code IN ('C') AND co.cost_date > '0000-00-00' THEN IFNULL(co.QY,0)*IFNULL(co.SALAMT,0) ELSE 0 END) AS all_c_bd_done
+                        FROM cost co
+                        GROUP BY co.cntrct_sn
+                    ) cs_a4 ON cs_a4.cntrct_sn = c.cntrct_sn
                     WHERE 1=1
                     AND `{0}m` IS NOT NULL
                     AND amt_ty_code IN ('2', '3')

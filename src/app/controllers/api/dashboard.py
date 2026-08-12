@@ -263,7 +263,7 @@ def ajax_get_month_report():
             total_amount_2[r['dept_code']] = r['m_contract_amount']
 
     for dept_code in result['contractList']:
-        if dept_code in ('NE', 'ETC'):
+        if dept_code in ("ETC"):
             continue
         if '3' in result['contractList'][dept_code]:
             remain = total_amount_3[dept_code] - sum([c['amount'] for c in result['contractList'][dept_code]['3']])
@@ -291,7 +291,7 @@ def ajax_get_month_report():
         result['contractList'][dept_code]['3'].append(row)
 
     for dept_code in result['contractList']:
-        if dept_code in ('NE', 'ETC'):
+        if dept_code in ("ETC"):
             continue
         if '2' in result['contractList'][dept_code]:
             remain = total_amount_2[dept_code] - sum([c['amount'] for c in result['contractList'][dept_code]['2']])

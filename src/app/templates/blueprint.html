@@ -243,6 +243,7 @@ $(function() {
                 else{
                     var mber_sn = null;
                     var mber_nm = null;
+										var dept_nm = null;
                     var b_type_nm = null;
                     var b_type = null;
                     var order = 1;
@@ -260,7 +261,7 @@ $(function() {
 						else if(mber_sn == pValue.mber_sn && b_type != pValue.b_type){
 							var D = sum_data[sum_idx][b_type]
 							html += `<tr>
-										<td class="text-center middle">${mber_nm}</td>계
+										<td class="text-center middle">${mber_nm}<br/>(${dept_nm.replace("팀", "")})</td>계
 										<td class="text-center middle colorLG">소계</td>
 										<td class="text-center middle colorLG" colspan="5"></td>
 										<td class=" colorLG right_border"></td>
@@ -286,7 +287,7 @@ $(function() {
 							//소계
 							var D = sum_data[sum_idx][b_type]
 							html += `<tr>
-										<td class="text-center middle">${mber_nm}</td>
+										<td class="text-center middle">${mber_nm}<br/>(${dept_nm.replace("팀", "")})</td>
 										<td class="text-center middle colorLG">소계</td>
 										<td class="text-center middle colorLG" colspan="5"></td>
 										<td class=" colorLG right_border"></td>
@@ -311,12 +312,12 @@ $(function() {
 							order = 1;
 						}
                         html += `<tr>
-                                    <td class="text-center middle">${pValue.mber_nm}</td>
+                                    <td class="text-center middle">${pValue.mber_nm}<br/>(${pValue.dept_nm.replace("팀", "")})</td>
                                     <td class="text-center middle bottom_border">${pValue.b_type_nm}</td>
                                     <td class="text-center middle bottom_border">${order}</td>
                                     <td class="text-center middle bottom_border">${pValue.spt_nm}</td>
                                     <td class="text-center middle bottom_border">${pValue.bcnc_nm}</td>
-                                    <td class="text-center middle bottom_border">${pValue.dept_nm}</td>
+                                    <td class="text-center middle bottom_border">${pValue.bsn_dept_nm}</td>
                                     <td class="text-center middle bottom_border">${pValue.bsn_mber_nm}</td>`;
                         for(let i=1;i<=16;i++) {
 							if(SUM_COLUMNS.includes(i)){
@@ -347,13 +348,14 @@ $(function() {
 								</tr>`;
                         mber_sn = pValue.mber_sn;
                         mber_nm = pValue.mber_nm;
+												dept_nm = pValue.dept_nm;
                         b_type = pValue.b_type;
                         b_type_nm = pValue.b_type_nm;
                     });
 
 					var D = sum_data[sum_idx][b_type]
 					html += `<tr>
-								<td class="text-center middle">${mber_nm}</td>
+								<td class="text-center middle">${mber_nm}<br/>(${dept_nm.replace("팀", "")})</td>
 								<td class="text-center middle colorLG">소계</td>
 								<td class="text-center middle colorLG" colspan="5"></td>
 								<td class=" colorLG right_border"></td>
