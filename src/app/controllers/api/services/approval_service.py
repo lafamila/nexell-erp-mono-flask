@@ -75,8 +75,25 @@ def get_approval_ty_list(params):
 def insert_approval(params):
     params['approval_data'] = json.dumps(params['data'])
     mber_sn = session['member']['member_sn']
-    query = "INSERT INTO approval(approval_ty_code, approval_data, approval_title, reg_mber) VALUES (%s, %s, %s, %s)"
-    g.curs.execute(query, (params['approval_ty_code'], params['approval_data'], params['approval_title'], mber_sn))
+    if params.get('approval_line_rule_sn') is not None:
+        query = """INSERT INTO approval
+                    (approval_ty_code, approval_line_rule_sn,
+                     chairman_delegate_at, approval_data, approval_title, reg_mber)
+                   VALUES (%s, %s, %s, %s, %s, %s)"""
+        g.curs.execute(
+            query,
+            (
+                params['approval_ty_code'],
+                params['approval_line_rule_sn'],
+                1 if params.get('chairman_delegate_at') else 0,
+                params['approval_data'],
+                params['approval_title'],
+                mber_sn,
+            ),
+        )
+    else:
+        query = "INSERT INTO approval(approval_ty_code, approval_data, approval_title, reg_mber) VALUES (%s, %s, %s, %s)"
+        g.curs.execute(query, (params['approval_ty_code'], params['approval_data'], params['approval_title'], mber_sn))
     return g.curs.lastrowid
 
 def delete_approval(params):
@@ -87,21 +104,30 @@ def delete_approval(params):
 
 
 def insert_approval_member(params):
-    approval_list = params['approval_list']
-    already_members = []
+    approval_list = [dict(row) for row in params['approval_list']]
+    already_members = set()
     for row in approval_list:
         row['approval_sn'] = params['approval_sn']
-        already_members.append(row['mber_sn'])
+        row['mber_sn'] = int(row['mber_sn'])
+        row['reg_type'] = int(row['reg_type'])
+        already_members.add(row['mber_sn'])
+    chairman_delegate_at = params.get('chairman_delegate_at') in (
+        True, 1, '1', 'Y', 'y', 'true', 'True'
+    )
     g.curs.execute("SELECT mber_sn FROM member WHERE author_sn=1 or dept_code='CEO' or mber_sn=63")
     systems = g.curs.fetchall()
     for s in systems:
-        if str(s['mber_sn']) not in already_members:
-            approval_list.append({"approval_sn" : params['approval_sn'], "mber_sn" : s['mber_sn'], "reg_type" : 2})
+        system_mber_sn = int(s['mber_sn'])
+        if chairman_delegate_at and system_mber_sn == 4:
+            continue
+        if system_mber_sn not in already_members:
+            approval_list.append({"approval_sn" : params['approval_sn'], "mber_sn" : system_mber_sn, "reg_type" : 2})
+            already_members.add(system_mber_sn)
     g.curs.execute("SELECT code_ordr FROM code WHERE parnts_code='APPROVAL_TY_CODE' AND code=%s", params['approval_ty_code'])
     code_ordr = int(g.curs.fetchone()['code_ordr'])
     if code_ordr in (2, 3):
-        if '91' not in already_members:
-            approval_list.append({"approval_sn": params['approval_sn'], "mber_sn": '91', "reg_type": 2})
+        if 91 not in already_members:
+            approval_list.append({"approval_sn": params['approval_sn'], "mber_sn": 91, "reg_type": 2})
     g.curs.executemany("INSERT INTO approval_member(approval_sn, mber_sn, reg_type, approval_status_code) SELECT %(approval_sn)s, %(mber_sn)s, %(reg_type)s, 0 FROM approval_member WHERE NOT EXISTS (SELECT approval_sn, mber_sn, reg_type FROM approval_member WHERE approval_sn=%(approval_sn)s AND mber_sn=%(mber_sn)s AND reg_type=%(reg_type)s) LIMIT 1", approval_list)
 
 def get_approval(params):
@@ -111,6 +137,8 @@ def get_approval(params):
                 , (SELECT estn_code_a FROM code WHERE parnts_code='APPROVAL_TTY_CODE' AND code=(SELECT estn_code_a FROM code WHERE parnts_code='APPROVAL_TY_CODE' AND code=a.approval_ty_code)) AS approval_se_code
                 , (SELECT code_nm FROM code WHERE parnts_code='APPROVAL_TTY_CODE' AND code=(SELECT estn_code_a FROM code WHERE parnts_code='APPROVAL_TY_CODE' AND code=a.approval_ty_code)) AS approval_template_title                
                 , a.approval_ty_code
+                , a.approval_line_rule_sn
+                , a.chairman_delegate_at
                 , a.approval_data
                 , a.approval_title
                 , a.reg_mber

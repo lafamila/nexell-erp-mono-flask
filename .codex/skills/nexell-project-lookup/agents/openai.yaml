@@ -1,0 +1,7 @@
+interface:
+  display_name: "Nexell Project Lookup"
+  short_description: "Find cntrct/prjct IDs from site names"
+  default_prompt: "Use $nexell-project-lookup to find cntrct_sn, prjct_sn, and project type from a Nexell site name."
+
+policy:
+  allow_implicit_invocation: true

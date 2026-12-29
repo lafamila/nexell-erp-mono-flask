@@ -1,0 +1,1240 @@
+{% extends 'common/main_base.html' %}
+{% block content %}
+
+<style type="text/css">
+#approval-line-admin .jarviswidget > div { min-height: 0; }
+#approval-line-admin .admin-layout {
+	display: grid;
+	grid-template-columns: 290px minmax(0, 1fr);
+	gap: 12px;
+	align-items: stretch;
+}
+#approval-line-admin .type-panel,
+#approval-line-admin .editor-panel {
+	border: 1px solid #ddd;
+	background: #fff;
+}
+#approval-line-admin .type-panel {
+	display: flex;
+	flex-direction: column;
+	align-self: start;
+	height: calc(100vh - 250px);
+	min-height: 480px;
+	max-height: calc(100vh - 250px);
+}
+#approval-line-admin .panel-title {
+	padding: 9px 12px;
+	background: #f5f5f5;
+	border-bottom: 1px solid #ddd;
+	font-weight: bold;
+}
+#approval-line-admin .type-search { padding: 9px; border-bottom: 1px solid #ddd; }
+#approval-line-admin .type-list {
+	flex: 1 1 auto;
+	min-height: 0;
+	max-height: none;
+	overflow-y: auto;
+}
+#approval-line-admin .type-group-title {
+	padding: 7px 10px;
+	background: #eef4f8;
+	color: #3276b1;
+	font-size: 11px;
+	font-weight: bold;
+}
+#approval-line-admin .type-item {
+	display: block;
+	padding: 9px 12px;
+	border-bottom: 1px solid #eee;
+	color: #333;
+	cursor: pointer;
+	text-decoration: none;
+}
+#approval-line-admin .type-item:hover { background: #f6f6f6; }
+#approval-line-admin .type-item.active {
+	background: #ffe3b9;
+	border-left: 4px solid #3276b1;
+	padding-left: 8px;
+	font-weight: bold;
+}
+#approval-line-admin .empty-message {
+	padding: 28px 10px;
+	text-align: center;
+	color: #999;
+}
+#approval-line-admin .context-row {
+	display: grid;
+	grid-template-columns: minmax(180px, 1fr) minmax(180px, 1fr) minmax(170px, .8fr);
+	gap: 10px;
+	padding: 12px;
+	border-bottom: 1px solid #ddd;
+}
+#approval-line-admin .context-row label,
+#approval-line-admin .member-picker label,
+#approval-line-admin .change-reason label { font-weight: bold; }
+#approval-line-admin .source-box {
+	min-height: 32px;
+	display: flex;
+	align-items: center;
+	gap: 5px;
+}
+#approval-line-admin .editor-body { padding: 12px; }
+#approval-line-admin .rule-summary {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 8px;
+	margin-bottom: 12px;
+}
+#approval-line-admin .delegate-box {
+	display: grid;
+	grid-template-columns: 170px minmax(0, 1fr);
+	border: 1px solid #b8d8e8;
+	background: #edf7fb;
+	margin-bottom: 12px;
+}
+#approval-line-admin .delegate-toggle { padding: 12px; border-right: 1px solid #b8d8e8; }
+#approval-line-admin .delegate-help { padding: 10px 12px; line-height: 1.55; }
+#approval-line-admin .delegate-help strong { display: block; color: #245269; }
+#approval-line-admin .switch-label {
+	display: inline-flex;
+	align-items: center;
+	gap: 7px;
+	font-size: 13px;
+	cursor: pointer;
+}
+#approval-line-admin .member-picker {
+	display: grid;
+	grid-template-columns: minmax(160px, 1fr) minmax(160px, 1fr) 105px 95px 95px;
+	gap: 7px;
+	align-items: end;
+	padding: 10px;
+	border: 1px solid #ddd;
+	background: #fafafa;
+	margin-bottom: 12px;
+}
+#approval-line-admin .member-picker .form-group { margin-bottom: 0; }
+#approval-line-admin .lane-grid {
+	display: grid;
+	grid-template-columns: minmax(0, 1.4fr) minmax(280px, .8fr);
+	gap: 12px;
+}
+#approval-line-admin .lane {
+	border: 1px solid #bbb;
+	background: #fff;
+	min-height: 230px;
+}
+#approval-line-admin .lane-header {
+	display: flex;
+	justify-content: space-between;
+	align-items: center;
+	padding: 8px 10px;
+	background: #0070c0;
+	color: #fff;
+	font-weight: bold;
+}
+#approval-line-admin .lane-help { font-size: 11px; font-weight: normal; opacity: .9; }
+#approval-line-admin .lane-list { padding: 8px; min-height: 185px; }
+#approval-line-admin .step-row {
+	display: grid;
+	grid-template-columns: 34px 64px minmax(110px, 1fr) auto;
+	align-items: center;
+	gap: 6px;
+	min-height: 38px;
+	padding: 5px 6px;
+	border: 1px solid #ddd;
+	background: #fafafa;
+	margin-bottom: 6px;
+}
+#approval-line-admin .recipient-row {
+	display: grid;
+	grid-template-columns: minmax(110px, 1fr) auto;
+	align-items: center;
+	gap: 6px;
+	min-height: 38px;
+	padding: 5px 7px;
+	border: 1px solid #ddd;
+	background: #fafafa;
+	margin-bottom: 6px;
+}
+#approval-line-admin .step-order {
+	text-align: center;
+	font-weight: bold;
+	color: #666;
+}
+#approval-line-admin .member-name { font-weight: bold; }
+#approval-line-admin .member-meta { display: block; color: #888; font-size: 11px; font-weight: normal; }
+#approval-line-admin .role-badge { display: inline-block; min-width: 45px; text-align: center; }
+#approval-line-admin .role-approve { background: #3276b1; }
+#approval-line-admin .role-cooperate { background: #f0ad4e; }
+#approval-line-admin .role-receive { background: #5bc0de; }
+#approval-line-admin .role-system { background: #777; }
+#approval-line-admin .step-actions { white-space: nowrap; }
+#approval-line-admin .step-actions .btn { padding: 3px 7px; }
+#approval-line-admin .locked-row { background: #f1f1f1; color: #666; }
+#approval-line-admin .preview-box {
+	margin-top: 12px;
+	border: 1px solid #bbb;
+	background: #fff;
+}
+#approval-line-admin .preview-content { padding: 12px; min-height: 84px; }
+#approval-line-admin .preview-flow {
+	display: flex;
+	align-items: stretch;
+	flex-wrap: wrap;
+	gap: 7px;
+}
+#approval-line-admin .preview-step {
+	position: relative;
+	min-width: 105px;
+	padding: 8px 10px;
+	border: 1px solid #aaa;
+	background: #fafafa;
+	text-align: center;
+}
+#approval-line-admin .preview-step + .preview-step:before {
+	content: '\f054';
+	font-family: FontAwesome;
+	position: absolute;
+	left: -10px;
+	top: 50%;
+	transform: translateY(-50%);
+	color: #777;
+}
+#approval-line-admin .preview-step.virtual { border-style: dashed; background: #fff7dc; }
+#approval-line-admin .preview-role { font-size: 10px; color: #777; }
+#approval-line-admin .bottom-grid {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) minmax(340px, .8fr);
+	gap: 12px;
+	margin-top: 12px;
+}
+#approval-line-admin .change-box,
+#approval-line-admin .history-box { border: 1px solid #bbb; background: #fff; }
+#approval-line-admin .change-reason { padding: 10px; }
+#approval-line-admin .toolbar-row {
+	display: flex;
+	justify-content: space-between;
+	align-items: center;
+	gap: 8px;
+	padding: 10px;
+	border-top: 1px solid #ddd;
+}
+#approval-line-admin .history-list { max-height: 220px; overflow-y: auto; }
+#approval-line-admin .history-item {
+	display: grid;
+	grid-template-columns: 58px minmax(0, 1fr) auto;
+	gap: 8px;
+	align-items: center;
+	padding: 8px 10px;
+	border-bottom: 1px solid #eee;
+}
+#approval-line-admin .history-item.current { background: #edf7fb; }
+#approval-line-admin .history-meta { color: #888; font-size: 11px; }
+#approval-line-admin .loading-mask {
+	display: none;
+	position: absolute;
+	inset: 0;
+	z-index: 20;
+	background: rgba(255,255,255,.72);
+	align-items: center;
+	justify-content: center;
+	font-size: 18px;
+	color: #3276b1;
+}
+#approval-line-admin .editor-wrap { position: relative; }
+#approval-line-admin .diff-box { margin-top: 8px; font-size: 11px; color: #666; }
+#approval-line-admin .diff-box .label { margin-right: 4px; }
+
+@media (max-width: 1100px) {
+	#approval-line-admin .admin-layout { grid-template-columns: 235px minmax(0, 1fr); }
+	#approval-line-admin .member-picker { grid-template-columns: 1fr 1fr 90px; }
+	#approval-line-admin .member-picker .picker-action { grid-column: auto; }
+}
+@media (max-width: 800px) {
+	#approval-line-admin .admin-layout,
+	#approval-line-admin .lane-grid,
+	#approval-line-admin .bottom-grid { grid-template-columns: 1fr; }
+	#approval-line-admin .type-panel { height: auto; min-height: 0; max-height: none; }
+	#approval-line-admin .type-list { flex: none; max-height: 260px; }
+	#approval-line-admin .context-row,
+	#approval-line-admin .member-picker { grid-template-columns: 1fr; }
+	#approval-line-admin .delegate-box { grid-template-columns: 1fr; }
+	#approval-line-admin .delegate-toggle { border-right: 0; border-bottom: 1px solid #b8d8e8; }
+}
+</style>
+
+<div id="ribbon">
+	<span class="ribbon-button-alignment">
+		<span class="btn btn-ribbon"><i class="fa fa-refresh"></i></span>
+	</span>
+	<ol class="breadcrumb">
+		<li>홈</li><li>시스템</li><li>결재라인 관리</li>
+	</ol>
+</div>
+
+<div id="content">
+	<div class="row">
+		<div class="col-xs-12 col-sm-7 col-md-7 col-lg-6">
+			<h1 class="page-title txt-color-blueDark">
+				<i class="fa-fw fa fa-sitemap"></i> 결재라인 관리 <span>&gt; 시스템</span>
+			</h1>
+		</div>
+	</div>
+
+	<div class="alert alert-block alert-info">
+		<p><i class="fa-fw fa fa-info-circle"></i>
+			품의서 유형과 작성자 부서별 결재·협조·수신 라인을 관리합니다. 저장한 변경사항은 <strong>새로 작성하는 품의서부터</strong> 적용됩니다.
+		</p>
+	</div>
+
+	<section id="widget-grid">
+		<div class="row">
+			<article class="col-xs-12">
+				<div class="jarviswidget jarviswidget-color-darken" id="approval-line-admin">
+					<header>
+						<span class="widget-icon"><i class="fa fa-sitemap"></i></span>
+						<h2>품의서별 결재라인 설정</h2>
+					</header>
+					<div>
+						<div class="jarviswidget-editbox"></div>
+						<div class="widget-body">
+							<div class="admin-layout">
+								<aside class="type-panel">
+									<div class="panel-title"><i class="fa fa-file-text-o"></i> 품의서 유형</div>
+									<div class="type-search">
+										<div class="input-group">
+											<span class="input-group-addon"><i class="fa fa-search"></i></span>
+											<input type="text" id="type-search" class="form-control" placeholder="품의서명 검색">
+										</div>
+									</div>
+									<div id="type-list" class="type-list">
+										<div class="empty-message"><i class="fa fa-spinner fa-spin"></i> 불러오는 중...</div>
+									</div>
+								</aside>
+
+								<main class="editor-panel editor-wrap">
+									<div id="admin-loading" class="loading-mask"><i class="fa fa-spinner fa-spin"></i>&nbsp; 불러오는 중...</div>
+									<div class="context-row">
+										<div>
+											<label for="department-select">작성자 부서</label>
+											<select id="department-select" class="form-control select2" style="width:100%"></select>
+										</div>
+										<div>
+											<label for="condition-select">적용 조건</label>
+											<select id="condition-select" class="form-control select2" style="width:100%"></select>
+										</div>
+										<div>
+											<label>현재 적용 출처</label>
+											<div id="source-box" class="source-box"><span class="label label-default">선택 필요</span></div>
+										</div>
+									</div>
+
+									<div class="editor-body">
+										<div class="rule-summary">
+											<strong id="selected-rule-title">품의서 유형을 선택하세요.</strong>
+											<span id="revision-label" class="label label-default">revision -</span>
+											<span id="dirty-label" class="label label-warning" style="display:none;">저장하지 않은 변경</span>
+										</div>
+
+										<div class="delegate-box">
+											<div class="delegate-toggle">
+												<label class="switch-label">
+													<input type="checkbox" id="chairman-delegate"> <strong>회장님 전결 ON</strong>
+												</label>
+											</div>
+											<div class="delegate-help" id="delegate-help">
+												<strong>전결 OFF — 회장님 실제 최종승인 필수</strong>
+												회장님(<code>mber_sn=4</code>)이 실제 결재선의 마지막 결재자로 포함되며, 회장님 승인 전에는 완료되지 않습니다.
+											</div>
+										</div>
+
+										<div class="member-picker">
+											<div class="form-group">
+												<label for="member-department-filter">멤버 부서</label>
+												<select id="member-department-filter" class="form-control select2" style="width:100%"></select>
+											</div>
+											<div class="form-group">
+												<label for="member-select">활성 멤버 검색</label>
+												<select id="member-select" class="form-control select2" style="width:100%"></select>
+											</div>
+											<div class="form-group">
+												<label for="role-select">역할</label>
+												<select id="role-select" class="form-control">
+													<option value="APPROVAL">결재</option>
+													<option value="COOPERATION">협조</option>
+													<option value="RECIPIENT">수신</option>
+												</select>
+											</div>
+											<button type="button" id="add-member" class="btn btn-primary picker-action"><i class="fa fa-plus"></i> 멤버 추가</button>
+											<button type="button" id="add-team-leader" class="btn btn-info picker-action" title="작성자의 소속 팀장을 결재선에 추가합니다. 실제 대상자는 품의 작성 시점에 자동으로 결정됩니다."><i class="fa fa-users"></i> 팀장 추가</button>
+										</div>
+
+										<div class="lane-grid">
+											<section class="lane">
+												<div class="lane-header">
+													<span><i class="fa fa-check-square-o"></i> 결재 / 협조 실행순서</span>
+													<span class="lane-help">위에서 아래 순서로 처리</span>
+												</div>
+												<div id="ordered-lane" class="lane-list"></div>
+											</section>
+											<section class="lane">
+												<div class="lane-header">
+													<span><i class="fa fa-envelope-o"></i> 수신</span>
+													<span class="lane-help">결재완료 후 확인</span>
+												</div>
+												<div id="recipient-lane" class="lane-list"></div>
+											</section>
+										</div>
+
+										<section class="preview-box">
+											<div class="lane-header">
+												<span><i class="fa fa-eye"></i> 실제 결재선 미리보기</span>
+												<button type="button" id="refresh-preview" class="btn btn-xs btn-default"><i class="fa fa-refresh"></i> 다시 계산</button>
+											</div>
+											<div id="preview-content" class="preview-content">
+												<div class="empty-message">규칙을 선택하면 실제 적용될 결재선을 보여드립니다.</div>
+											</div>
+										</section>
+
+										<div class="bottom-grid">
+											<section class="change-box">
+												<div class="panel-title"><i class="fa fa-pencil"></i> 변경사항 저장</div>
+												<div class="change-reason">
+													<label for="change-reason">변경사유 <span class="text-danger">*</span></label>
+													<textarea id="change-reason" class="form-control" rows="3" maxlength="500" placeholder="결재라인을 변경하는 이유를 입력하세요."></textarea>
+													<div id="diff-box" class="diff-box">아직 변경된 내용이 없습니다.</div>
+												</div>
+												<div class="toolbar-row">
+													<div>
+														<button type="button" id="reset-override" class="btn btn-default" style="display:none;"><i class="fa fa-level-up"></i> 공통 규칙으로 되돌리기</button>
+												<button type="button" id="copy-common" class="btn btn-default" disabled title="현재 결재선을 변경하지 않고 이 부서만의 독립 규칙으로 저장할 수 있게 합니다."><i class="fa fa-thumb-tack"></i> 변경 없이 부서 전용으로 고정</button>
+													</div>
+													<button type="button" id="save-rule" class="btn btn-primary" disabled><i class="fa fa-save"></i> 규칙 저장</button>
+												</div>
+											</section>
+
+											<section class="history-box">
+												<div class="panel-title"><i class="fa fa-history"></i> 변경이력</div>
+												<div id="history-list" class="history-list">
+													<div class="empty-message">변경이력이 없습니다.</div>
+												</div>
+											</section>
+										</div>
+									</div>
+								</main>
+							</div>
+						</div>
+					</div>
+				</div>
+			</article>
+		</div>
+	</section>
+</div>
+
+<script type="text/javascript">
+(function($) {
+	'use strict';
+
+	var API_BASE = '/api/approval/line-admin';
+	var CHAIRMAN_SN = 4;
+	var state = {
+		meta: {},
+		approvalTypes: [],
+		departments: [],
+		conditions: [],
+		conditionsMap: {},
+		members: [],
+		selectedType: null,
+		selectedDepartment: null,
+		selectedCondition: 'DEFAULT',
+		rule: null,
+		steps: [],
+		originalSnapshot: '',
+		dirty: false,
+		loading: false
+	};
+
+	function valueOf(item, keys, fallback) {
+		if (item === null || item === undefined) return fallback;
+		for (var i = 0; i < keys.length; i++) {
+			if (item[keys[i]] !== undefined && item[keys[i]] !== null) return item[keys[i]];
+		}
+		return fallback;
+	}
+
+	function asArray(value) {
+		return $.isArray(value) ? value : [];
+	}
+
+	function unwrap(result) {
+		if (result && result.status === false) throw new Error(result.message || '요청을 처리하지 못했습니다.');
+		return result && result.data !== undefined ? result.data : (result || {});
+	}
+
+	function notify(type, message) {
+		if (typeof toastrMessage === 'function') toastrMessage(type, message);
+		else if (type === 'error' || type === 'warning') alert(message);
+	}
+
+	function request(options) {
+		var ajaxOptions = $.extend({ dataType: 'json' }, options);
+		if (ajaxOptions.data && ajaxOptions.type && ajaxOptions.type.toUpperCase() !== 'GET') {
+			ajaxOptions.data = JSON.stringify(ajaxOptions.data);
+			ajaxOptions.contentType = 'application/json; charset=UTF-8';
+		}
+		return $.ajax(ajaxOptions).fail(function(xhr) {
+			if (xhr.status === 401) {
+				location.href = '/';
+				return;
+			}
+			if (xhr.status === 403) {
+				notify('error', '결재라인 관리 권한이 없습니다.');
+				return;
+			}
+			if (xhr.status === 409) {
+				notify('warning', '다른 관리자가 먼저 수정했습니다. 최신 규칙을 다시 불러와 확인해 주세요.');
+				return;
+			}
+			if (typeof toastrError === 'function') toastrError(xhr);
+			else notify('error', '요청 처리 중 오류가 발생했습니다.');
+		});
+	}
+
+	function setLoading(loading) {
+		state.loading = loading;
+		$('#admin-loading').css('display', loading ? 'flex' : 'none');
+	}
+
+	function approvalTypeDepartmentName(codeOrder) {
+		var names = {
+			1: '공조',
+			2: '빌트인 직납',
+			3: '빌트인 수수료',
+			4: '신재생'
+		};
+		return names[Number(codeOrder)] || '기타';
+	}
+
+	function normalizeApprovalType(item) {
+		var baseName = valueOf(item, ['approval_ty_nm', 'code_nm', 'name', 'label'], '');
+		var departmentName = valueOf(item, ['approval_dept_nm'], approvalTypeDepartmentName(valueOf(item, ['code_ordr'], 0)));
+		return {
+			code: String(valueOf(item, ['approval_ty_code', 'code', 'value'], '')),
+			name: baseName + ' (' + departmentName + ')',
+			baseName: baseName,
+			departmentName: departmentName,
+			group: valueOf(item, ['approval_se_nm', 'parent_nm', 'group_name', 'group', 'approval_se_code'], '기타')
+		};
+	}
+
+	function normalizeDepartment(item) {
+		return {
+			code: String(valueOf(item, ['dept_code', 'code', 'value'], '')),
+			name: valueOf(item, ['dept_nm', 'code_nm', 'name', 'label'], '')
+		};
+	}
+
+	function normalizeCondition(item) {
+		return {
+			code: String(valueOf(item, ['condition_code', 'code', 'value'], 'DEFAULT')),
+			name: valueOf(item, ['condition_nm', 'name', 'label'], '기본')
+		};
+	}
+
+	function conditionsForType(typeCode) {
+		var mapped = state.conditionsMap[String(typeCode)] || state.conditionsMap[typeCode] || state.conditionsMap.DEFAULT || [];
+		var conditions = asArray(mapped).map(normalizeCondition);
+		if (!conditions.length) conditions = state.conditions.slice();
+		if (!conditions.length) conditions = [{ code: 'DEFAULT', name: '기본' }];
+		return conditions;
+	}
+
+	function normalizeMember(item) {
+		return {
+			mberSn: Number(valueOf(item, ['mber_sn', 'member_sn', 'value'], 0)),
+			name: valueOf(item, ['mber_nm', 'member_name', 'name', 'label'], ''),
+			deptCode: String(valueOf(item, ['dept_code'], '')),
+			deptName: valueOf(item, ['dept_nm', 'department_name'], ''),
+			position: valueOf(item, ['ofcps_nm', 'position_name', 'etc1'], ''),
+			active: valueOf(item, ['active', 'is_active', 'use_at'], true) !== false && valueOf(item, ['use_at'], 'Y') !== 'N' && ['H', 'Y', '1', 'TRUE', 'ACTIVE', ''].indexOf(String(valueOf(item, ['status'], '')).toUpperCase()) >= 0
+		};
+	}
+
+	function normalizeRole(value) {
+		var role = String(value === undefined || value === null ? '' : value).toUpperCase();
+		if (role === '1' || role === 'APPROVER' || role === 'APPROVAL') return 'APPROVAL';
+		if (role === '0' || role === 'COOPERATOR' || role === 'COOPERATION') return 'COOPERATION';
+		if (role === '2' || role === 'RECEIVER' || role === 'RECIPIENT') return 'RECIPIENT';
+		return role || 'APPROVAL';
+	}
+
+	function isHiddenSystemAdministrator(step) {
+		return step.role === 'RECIPIENT' && $.trim(step.name || '') === '시스템관리자';
+	}
+
+	function normalizeStep(item, index) {
+		var targetType = String(valueOf(item, ['target_type', 'member_type'], 'MEMBER')).toUpperCase();
+		var mberSn = Number(valueOf(item, ['target_mber_sn', 'resolved_mber_sn', 'mber_sn', 'member_sn'], 0));
+		if (valueOf(item, ['token'], '') === 'TEAM_LEADER') targetType = 'TEAM_LEADER';
+		return {
+			clientId: valueOf(item, ['client_id'], 'step-' + Date.now() + '-' + index + '-' + Math.random()),
+			stepSn: valueOf(item, ['approval_line_rule_step_sn', 'step_sn'], null),
+			role: normalizeRole(valueOf(item, ['role_type', 'role', 'reg_type'], 'APPROVAL')),
+			targetType: targetType,
+			mberSn: mberSn || null,
+			name: valueOf(item, ['mber_nm', 'member_name', 'name', 'target_name'], targetType === 'TEAM_LEADER' ? '작성자 소속 팀장' : ''),
+			deptName: valueOf(item, ['dept_nm', 'department_name'], ''),
+			position: valueOf(item, ['ofcps_nm', 'position_name'], ''),
+			locked: Boolean(valueOf(item, ['locked', 'is_locked', 'locked_at', 'system_at'], false)) || String(valueOf(item, ['system_at'], 'N')) === 'Y',
+			system: Boolean(valueOf(item, ['system', 'is_system'], false)) || String(valueOf(item, ['system_at'], 'N')) === 'Y'
+		};
+	}
+
+	function memberBySn(sn) {
+		for (var i = 0; i < state.members.length; i++) {
+			if (Number(state.members[i].mberSn) === Number(sn)) return state.members[i];
+		}
+		return null;
+	}
+
+	function snapshot() {
+		return JSON.stringify({
+			chairmanDelegate: $('#chairman-delegate').prop('checked'),
+			steps: state.steps.map(function(step) {
+				return {
+					role: step.role,
+					targetType: step.targetType,
+					mberSn: step.mberSn,
+					locked: step.locked,
+					system: step.system
+				};
+			})
+		});
+	}
+
+	function setDirty(force) {
+		state.dirty = force !== undefined ? force : (snapshot() !== state.originalSnapshot);
+		$('#dirty-label').toggle(state.dirty);
+		$('#save-rule').prop('disabled', !state.dirty || !state.selectedType || state.loading);
+		renderDiff();
+	}
+
+	function renderDiff() {
+		if (!state.dirty) {
+			$('#diff-box').text('아직 변경된 내용이 없습니다.');
+			return;
+		}
+		var approvalCount = state.steps.filter(function(s) { return s.role === 'APPROVAL'; }).length;
+		var cooperationCount = state.steps.filter(function(s) { return s.role === 'COOPERATION'; }).length;
+		var recipientCount = state.steps.filter(function(s) { return s.role === 'RECIPIENT'; }).length;
+		$('#diff-box').empty()
+			.append($('<span class="label label-primary"></span>').text('결재 ' + approvalCount))
+			.append($('<span class="label label-warning"></span>').text('협조 ' + cooperationCount))
+			.append($('<span class="label label-info"></span>').text('수신 ' + recipientCount))
+			.append(document.createTextNode(' · 저장하면 새 품의서부터 적용됩니다.'));
+	}
+
+	function confirmDiscard() {
+		return !state.dirty || window.confirm('저장하지 않은 결재라인 변경사항이 있습니다. 이동하면 변경사항이 사라집니다. 계속하시겠습니까?');
+	}
+
+	function renderTypeList() {
+		var keyword = $.trim($('#type-search').val()).toLowerCase();
+		var grouped = {};
+		state.approvalTypes.forEach(function(item) {
+			if (keyword && (item.name + ' ' + item.code).toLowerCase().indexOf(keyword) < 0) return;
+			if (!grouped[item.group]) grouped[item.group] = [];
+			grouped[item.group].push(item);
+		});
+		var $list = $('#type-list').empty();
+		var groups = Object.keys(grouped);
+		if (!groups.length) {
+			$list.append('<div class="empty-message">검색 결과가 없습니다.</div>');
+			return;
+		}
+		groups.forEach(function(group) {
+			$list.append($('<div class="type-group-title"></div>').text(group));
+			grouped[group].forEach(function(item) {
+				var $item = $('<a href="javascript:void(0);" class="type-item"></a>')
+					.attr('data-code', item.code)
+					.toggleClass('active', state.selectedType && state.selectedType.code === item.code)
+					.append($('<span></span>').text(item.name))
+					.append($('<small class="pull-right text-muted"></small>').text(item.code));
+				$list.append($item);
+			});
+		});
+	}
+
+	function fillSelect($select, items, placeholder, selected) {
+		$select.empty();
+		if (placeholder !== null) $select.append($('<option></option>').attr('value', '').text(placeholder));
+		items.forEach(function(item) {
+			$select.append($('<option></option>').attr('value', item.code).text(item.name));
+		});
+		if (selected !== undefined && selected !== null) $select.val(String(selected));
+		if ($select.hasClass('select2')) {
+			try { $select.select2('destroy'); } catch (ignore) {}
+			$select.select2({ width: '100%' });
+		}
+	}
+
+	function renderMemberSelect() {
+		var deptCode = String($('#member-department-filter').val() || '');
+		var selected = $('#member-select').val();
+		var $select = $('#member-select').empty().append('<option value="">이름을 검색하세요.</option>');
+		state.members.filter(function(member) {
+			return member.active && (!deptCode || member.deptCode === deptCode);
+		}).forEach(function(member) {
+			var suffix = [member.deptName, member.position].filter(Boolean).join(' / ');
+			$select.append($('<option></option>').attr('value', member.mberSn).text(member.name + (suffix ? ' (' + suffix + ')' : '')));
+		});
+		if (selected) $select.val(selected);
+		try { $select.select2('destroy'); } catch (ignore) {}
+		$select.select2({ width: '100%', placeholder: '이름을 검색하세요.' });
+	}
+
+	function roleLabel(role) {
+		if (role === 'APPROVAL') return '결재';
+		if (role === 'COOPERATION') return '협조';
+		return '수신';
+	}
+
+	function roleClass(step) {
+		if (step.system) return 'role-system';
+		if (step.role === 'APPROVAL') return 'role-approve';
+		if (step.role === 'COOPERATION') return 'role-cooperate';
+		return 'role-receive';
+	}
+
+	function targetLabel(step) {
+		if (step.targetType === 'TEAM_LEADER') return '작성자 소속 팀장';
+		return step.name || ('멤버 #' + step.mberSn);
+	}
+
+	function renderLanes() {
+		var ordered = state.steps.filter(function(step) { return step.role !== 'RECIPIENT'; });
+		var recipients = state.steps.filter(function(step) { return step.role === 'RECIPIENT'; });
+		var $ordered = $('#ordered-lane').empty();
+		var $recipients = $('#recipient-lane').empty();
+
+		if (!ordered.length) $ordered.append('<div class="empty-message">결재 또는 협조자를 추가하세요.</div>');
+		ordered.forEach(function(step, index) {
+			var $row = $('<div class="step-row"></div>').attr('data-id', step.clientId).toggleClass('locked-row', step.locked);
+			$row.append($('<div class="step-order"></div>').text(index + 1));
+			$row.append($('<div></div>').append($('<span class="badge role-badge"></span>').addClass(roleClass(step)).text(roleLabel(step.role))));
+			var $member = $('<div class="member-name"></div>').text(targetLabel(step));
+			var meta = [step.deptName, step.position].filter(Boolean).join(' / ');
+			if (meta) $member.append($('<span class="member-meta"></span>').text(meta));
+			if (step.targetType === 'TEAM_LEADER') $member.append(' ').append('<span class="label label-info">동적</span>');
+			if (step.locked) $member.append(' ').append('<i class="fa fa-lock text-muted" title="필수 단계"></i>');
+			$row.append($member);
+			var $actions = $('<div class="step-actions"></div>');
+			$actions.append($('<button type="button" class="btn btn-default btn-move-up" title="위로"><i class="fa fa-chevron-up"></i></button>').prop('disabled', index === 0 || step.locked || (ordered[index - 1] && ordered[index - 1].locked)));
+			$actions.append($('<button type="button" class="btn btn-default btn-move-down" title="아래로"><i class="fa fa-chevron-down"></i></button>').prop('disabled', index === ordered.length - 1 || step.locked || (ordered[index + 1] && ordered[index + 1].locked)));
+			$actions.append($('<button type="button" class="btn btn-danger btn-remove-step" title="삭제"><i class="fa fa-times"></i></button>').prop('disabled', step.locked));
+			$row.append($actions);
+			$ordered.append($row);
+		});
+
+		if (!recipients.length) $recipients.append('<div class="empty-message">수신자를 추가하세요.</div>');
+		recipients.forEach(function(step) {
+			var $row = $('<div class="recipient-row"></div>').attr('data-id', step.clientId).toggleClass('locked-row', step.locked || step.system);
+			var $member = $('<div class="member-name"></div>').text(targetLabel(step));
+			var meta = [step.deptName, step.position].filter(Boolean).join(' / ');
+			if (meta) $member.append($('<span class="member-meta"></span>').text(meta));
+			$member.prepend($('<span class="badge role-badge"></span>').addClass(roleClass(step)).text(step.system ? '시스템 수신' : '수신')).prepend(' ');
+			if (step.system || step.locked) $member.append(' ').append('<i class="fa fa-lock text-muted" title="시스템 필수 수신"></i>');
+			$row.append($member);
+			$row.append($('<button type="button" class="btn btn-danger btn-remove-step"><i class="fa fa-times"></i></button>').prop('disabled', step.locked || step.system));
+			$recipients.append($row);
+		});
+	}
+
+	function renderDelegateHelp() {
+		var enabled = $('#chairman-delegate').prop('checked');
+		var $help = $('#delegate-help').empty();
+		if (enabled) {
+			$help.hide();
+		} else {
+			$help.show();
+			$help.append('<strong>전결 OFF — 회장님 실제 최종승인 필수</strong>');
+			$help.append(document.createTextNode('회장님(mber_sn=4)이 실제 결재선의 마지막 결재자로 포함되며, 회장님 승인 전에는 완료되지 않습니다.'));
+		}
+	}
+
+	function serializeSteps() {
+		var order = 0;
+		var recipientOrder = 0;
+		return state.steps.filter(function(step) {
+			// 시스템 수신자는 서버가 품의 유형에 맞게 immutable overlay로
+			// 다시 계산하므로 규칙 단계에는 저장하지 않는다.
+			return !step.system;
+		}).map(function(step) {
+			var isRecipient = step.role === 'RECIPIENT';
+			return {
+				reg_type: step.role === 'APPROVAL' ? 1 : (step.role === 'COOPERATION' ? 0 : 2),
+				target_type: step.targetType,
+				target_mber_sn: step.targetType === 'MEMBER' ? step.mberSn : null,
+				sequence_order: isRecipient ? null : ++order,
+				recipient_order: isRecipient ? ++recipientOrder : null
+			};
+		});
+	}
+
+	function makePayload(includeReason) {
+		var payload = {
+			approval_ty_code: state.selectedType ? state.selectedType.code : null,
+			dept_code: state.selectedDepartment,
+			condition_code: state.selectedCondition || 'DEFAULT',
+			lock_version: Number(valueOf(state.rule || {}, ['lock_version'], 0)),
+			chairman_delegate_at: $('#chairman-delegate').prop('checked') ? 'Y' : 'N',
+			steps: serializeSteps()
+		};
+		if (includeReason) payload.change_reason = $.trim($('#change-reason').val());
+		return payload;
+	}
+
+	function renderPreview(preview) {
+		var data = valueOf(preview || {}, ['resolved'], preview || {}) || {};
+		var rawSteps = asArray(valueOf(data, ['steps', 'approval_steps', 'approval_list'], []));
+		var steps = rawSteps.length ? rawSteps.map(normalizeStep) : state.steps.filter(function(step) { return step.role !== 'RECIPIENT'; });
+		var previewRecipients = steps.filter(function(step) { return step.role === 'RECIPIENT' && !isHiddenSystemAdministrator(step); });
+		asArray(valueOf(data, ['system_recipients'], [])).map(normalizeStep).forEach(function(step) {
+			step.role = 'RECIPIENT';
+			step.system = true;
+			if (isHiddenSystemAdministrator(step)) return;
+			if (!previewRecipients.some(function(existing) { return Number(existing.mberSn) === Number(step.mberSn); })) previewRecipients.push(step);
+		});
+		var delegateValue = valueOf(data, ['chairman_delegate_at', 'chairman_delegate'], $('#chairman-delegate').prop('checked'));
+		var delegateAt = delegateValue === true || String(delegateValue).toUpperCase() === 'Y' || String(delegateValue) === '1';
+		var $content = $('#preview-content').empty();
+		var $flow = $('<div class="preview-flow"></div>');
+		$flow.append($('<div class="preview-step locked-row"></div>').append('<div class="preview-role">작성</div>').append('<strong>품의 작성자</strong>'));
+		steps.filter(function(step) { return step.role !== 'RECIPIENT'; }).forEach(function(step) {
+			$flow.append($('<div class="preview-step"></div>')
+				.append($('<div class="preview-role"></div>').text(roleLabel(step.role)))
+				.append($('<strong></strong>').text(targetLabel(step))));
+		});
+		if (delegateAt) {
+			$flow.append($('<div class="preview-step virtual"></div>').append('<div class="preview-role">대표 / 전결</div>').append('<strong>황영구</strong>'));
+		}
+		$content.append($flow);
+		var recipients = rawSteps.length || previewRecipients.length ? previewRecipients : state.steps.filter(function(step) { return step.role === 'RECIPIENT'; });
+		if (recipients.length) {
+			$content.append($('<div class="well well-sm" style="margin:10px 0 0;"></div>').text('수신: ' + recipients.map(targetLabel).join(', ')));
+		}
+	}
+
+	function renderHistory(history, currentRuleSn) {
+		var $list = $('#history-list').empty();
+		if (!history.length) {
+			$list.append('<div class="empty-message">변경이력이 없습니다.</div>');
+			return;
+		}
+		history.forEach(function(item) {
+			var ruleSn = valueOf(item, ['approval_line_rule_sn', 'rule_sn'], null);
+			var revision = valueOf(item, ['version', 'version_no', 'revision_no', 'revision'], '-');
+			var who = valueOf(item, ['reg_nm', 'created_by_name', 'member_name', 'register_id'], '-');
+			var when = valueOf(item, ['regist_dtm', 'reg_dtm', 'created_at'], '-');
+			var reason = valueOf(item, ['change_reason', 'reason'], '사유 없음');
+			var current = String(ruleSn) === String(currentRuleSn);
+			var $row = $('<div class="history-item"></div>').toggleClass('current', current);
+			$row.append($('<strong></strong>').text('v' + revision));
+			$row.append($('<div></div>').append($('<div></div>').text(reason)).append($('<div class="history-meta"></div>').text(who + ' · ' + when)));
+			var $button = $('<button type="button" class="btn btn-xs btn-default btn-restore"><i class="fa fa-undo"></i> 복원</button>').attr('data-rule-sn', ruleSn);
+			if (current) $button.prop('disabled', true).html('<i class="fa fa-check"></i> 현재');
+			$row.append($button);
+			$list.append($row);
+		});
+	}
+
+	function renderRule(data) {
+		var rule = data.rule || data.exact_rule || {};
+		var key = data.key || {};
+		var resolved = data.resolved || rule;
+		state.rule = $.extend({}, rule, {
+			approval_line_rule_key_sn: valueOf(key, ['key_sn'], null),
+			lock_version: valueOf(key, ['lock_version'], valueOf(data, ['lock_version'], 0))
+		});
+		var rawSteps = asArray(valueOf(resolved, ['steps', 'approval_steps', 'approval_list'], []));
+		var systemRecipients = asArray(valueOf(data, ['system_recipients', 'immutable_recipients'], valueOf(state.meta, ['system_recipients'], [])));
+		state.steps = rawSteps.map(normalizeStep).filter(function(step) {
+			return !isHiddenSystemAdministrator(step);
+		});
+		systemRecipients.map(normalizeStep).forEach(function(step) {
+			step.role = 'RECIPIENT';
+			step.locked = true;
+			step.system = true;
+			if (isHiddenSystemAdministrator(step)) return;
+			var exists = state.steps.some(function(existing) {
+				return Number(existing.mberSn) === Number(step.mberSn) && existing.role === 'RECIPIENT';
+			});
+			if (!exists) state.steps.push(step);
+		});
+
+		var delegateAt = String(valueOf(resolved, ['chairman_delegate_at'], valueOf(rule, ['chairman_delegate_at'], 'N'))) === 'Y' || valueOf(resolved, ['chairman_delegate'], false) === true;
+		$('#chairman-delegate').prop('checked', delegateAt);
+		renderDelegateHelp();
+		renderLanes();
+
+		var inferredSource = data.exact_rule ? 'EXACT' : (valueOf(resolved, ['matched'], false) ? 'COMMON' : 'LEGACY');
+		var source = String(valueOf(data, ['source', 'source_scope', 'applied_source'], valueOf(rule, ['source_scope'], inferredSource))).toUpperCase();
+		var $source = $('#source-box').empty();
+		var $copyButton = $('#copy-common').show();
+		if (source === 'EXACT' && state.selectedDepartment === '*') {
+			$source.append('<span class="label label-info">공통 규칙</span>');
+			$('#reset-override').hide();
+			$copyButton.prop('disabled', true).attr('title', '복사할 작성자 부서를 먼저 선택하세요.');
+		} else if ((source === 'EXACT' || source.indexOf('DEPT') >= 0 || source.indexOf('OVERRIDE') >= 0) && state.selectedDepartment !== '*') {
+			$source.append('<span class="label label-primary">부서 전용</span>');
+			$('#reset-override').show();
+			$copyButton.prop('disabled', true).attr('title', '이미 이 부서의 전용 규칙을 사용하고 있습니다.');
+		} else if (source.indexOf('COMMON') >= 0 || source === '*') {
+			$source.append('<span class="label label-info">공통 규칙 적용 중</span>');
+			$('#reset-override').hide();
+			$copyButton.prop('disabled', state.selectedDepartment === '*').attr('title', state.selectedDepartment === '*' ? '고정할 작성자 부서를 먼저 선택하세요.' : '공통 결재선을 변경 없이 이 부서만의 독립 규칙으로 고정합니다.');
+		} else {
+			$source.append('<span class="label label-default">기존 규칙 (fallback)</span>');
+			$('#reset-override').hide();
+			$copyButton.prop('disabled', state.selectedDepartment === '*').attr('title', state.selectedDepartment === '*' ? '고정할 작성자 부서를 먼저 선택하세요.' : '기존 결재선을 변경 없이 이 부서만의 독립 규칙으로 고정합니다.');
+		}
+		var revision = valueOf(rule, ['version', 'version_no', 'revision_no', 'revision'], '-');
+		$('#revision-label').text('revision ' + revision);
+		$('#change-reason').val('');
+		state.originalSnapshot = snapshot();
+		setDirty(false);
+		renderHistory(asArray(valueOf(data, ['history', 'revisions'], valueOf(rule, ['history'], []))), valueOf(rule, ['approval_line_rule_sn', 'rule_sn'], null));
+		renderPreview(valueOf(data, ['preview'], null));
+	}
+
+	function loadRule() {
+		if (!state.selectedType || !state.selectedDepartment) return;
+		setLoading(true);
+		return request({
+			url: API_BASE + '/rule',
+			type: 'GET',
+			data: {
+				approval_ty_code: state.selectedType.code,
+				dept_code: state.selectedDepartment,
+				condition_code: state.selectedCondition || 'DEFAULT'
+			}
+		}).done(function(result) {
+			try { renderRule(unwrap(result)); }
+			catch (error) { notify('error', error.message); }
+		}).always(function() { setLoading(false); });
+	}
+
+	function loadPreview() {
+		if (!state.selectedType) return;
+		$('#refresh-preview').prop('disabled', true).html('<i class="fa fa-spinner fa-spin"></i> 계산 중');
+		request({ url: API_BASE + '/preview', type: 'POST', data: makePayload(false) })
+			.done(function(result) {
+				try {
+					var data = unwrap(result);
+					var errors = asArray(valueOf(data, ['errors'], []));
+					if (errors.length) notify('warning', errors.join('\n'));
+					renderPreview(data);
+				}
+				catch (error) { notify('error', error.message); }
+			})
+			.always(function() { $('#refresh-preview').prop('disabled', false).html('<i class="fa fa-refresh"></i> 다시 계산'); });
+	}
+
+	function loadMeta() {
+		setLoading(true);
+		request({ url: API_BASE + '/meta', type: 'GET' }).done(function(result) {
+			try {
+				var data = unwrap(result);
+				state.meta = data;
+				state.approvalTypes = asArray(valueOf(data, ['approval_types', 'approval_type_list', 'approval_ty_list'], [])).map(normalizeApprovalType);
+				state.departments = asArray(valueOf(data, ['departments', 'department_list', 'dept_list'], [])).map(normalizeDepartment);
+				var rawConditions = valueOf(data, ['conditions', 'condition_list'], []);
+				if ($.isArray(rawConditions)) {
+					state.conditions = rawConditions.map(normalizeCondition);
+					state.conditionsMap = valueOf(data, ['approval_type_conditions'], {}) || {};
+				} else {
+					state.conditionsMap = rawConditions || {};
+					state.conditions = [];
+				}
+				state.members = asArray(valueOf(data, ['members', 'member_list'], [])).map(normalizeMember);
+				fillSelect($('#department-select'), state.departments, '부서를 선택하세요.', null);
+				fillSelect($('#condition-select'), [{ code: 'DEFAULT', name: '기본' }], null, 'DEFAULT');
+				fillSelect($('#member-department-filter'), state.departments, '전체 부서', null);
+				renderMemberSelect();
+				renderTypeList();
+				if (state.approvalTypes.length) selectType(state.approvalTypes[0].code, true);
+			} catch (error) {
+				notify('error', error.message);
+			}
+		}).always(function() { setLoading(false); });
+	}
+
+	function selectType(code, skipConfirm) {
+		if (!skipConfirm && !confirmDiscard()) return;
+		state.selectedType = state.approvalTypes.filter(function(item) { return item.code === String(code); })[0] || null;
+		state.dirty = false;
+		renderTypeList();
+		$('#selected-rule-title').text(state.selectedType ? state.selectedType.name : '품의서 유형을 선택하세요.');
+		var conditions = conditionsForType(state.selectedType ? state.selectedType.code : '');
+		state.selectedCondition = conditions[0].code;
+		fillSelect($('#condition-select'), conditions, null, state.selectedCondition);
+		if (!state.selectedDepartment && state.departments.length) {
+			state.selectedDepartment = state.departments[0].code;
+			$('#department-select').val(state.selectedDepartment).trigger('change.select2');
+		}
+		state.selectedCondition = String($('#condition-select').val() || state.selectedCondition || 'DEFAULT');
+		loadRule();
+	}
+
+	function addStep(targetType) {
+		var role = normalizeRole($('#role-select').val());
+		var step;
+		if (targetType === 'TEAM_LEADER') {
+			if (role === 'RECIPIENT') {
+				notify('warning', '팀장 추가는 결재 또는 협조 역할로만 사용할 수 있습니다.');
+				return;
+			}
+			step = normalizeStep({ target_type: 'TEAM_LEADER', role_type: role, target_name: '작성자 소속 팀장' }, state.steps.length);
+		} else {
+			var sn = Number($('#member-select').val());
+			var member = memberBySn(sn);
+			if (!member) {
+				notify('warning', '추가할 멤버를 선택하세요.');
+				return;
+			}
+			if ($('#chairman-delegate').prop('checked') && sn === CHAIRMAN_SN) {
+				notify('warning', '전결 ON 상태에서는 회장님을 실제 결재선에 추가할 수 없습니다.');
+				return;
+			}
+			if (role === 'RECIPIENT' && member.name === '시스템관리자') {
+				notify('warning', '시스템관리자는 수신자 목록에 표시하지 않습니다.');
+				return;
+			}
+			if (!$('#chairman-delegate').prop('checked') && sn === CHAIRMAN_SN && role !== 'APPROVAL') {
+				notify('warning', '회장님은 실제 최종 결재자로만 추가할 수 있습니다.');
+				return;
+			}
+			step = normalizeStep({ role_type: role, target_type: 'MEMBER', mber_sn: sn, mber_nm: member.name, dept_nm: member.deptName, ofcps_nm: member.position }, state.steps.length);
+		}
+		var duplicate = state.steps.some(function(existing) {
+			if (existing.targetType !== step.targetType) return false;
+			if (step.targetType === 'TEAM_LEADER') return true;
+			return Number(existing.mberSn) === Number(step.mberSn);
+		});
+		if (duplicate) {
+			notify('warning', '같은 대상은 결재·협조·수신에 중복으로 추가할 수 없습니다.');
+			return;
+		}
+		var chairmanIndex = -1;
+		if (!$('#chairman-delegate').prop('checked') && step.role !== 'RECIPIENT' && Number(step.mberSn) !== CHAIRMAN_SN) {
+			for (var i = 0; i < state.steps.length; i++) {
+				if (state.steps[i].role !== 'RECIPIENT' && Number(state.steps[i].mberSn) === CHAIRMAN_SN) chairmanIndex = i;
+			}
+		}
+		if (chairmanIndex >= 0) state.steps.splice(chairmanIndex, 0, step);
+		else state.steps.push(step);
+		renderLanes();
+		setDirty();
+		renderPreview();
+	}
+
+	function orderedIndexes() {
+		var indexes = [];
+		state.steps.forEach(function(step, index) { if (step.role !== 'RECIPIENT') indexes.push(index); });
+		return indexes;
+	}
+
+	function validateRule() {
+		var approvals = state.steps.filter(function(step) { return step.role === 'APPROVAL'; });
+		if (!approvals.length) return '최소 한 명 이상의 실제 결재자가 필요합니다.';
+		var delegateAt = $('#chairman-delegate').prop('checked');
+		var chairmanSteps = state.steps.filter(function(step) { return Number(step.mberSn) === CHAIRMAN_SN; });
+		if (delegateAt && chairmanSteps.length) return '전결 ON 상태에서는 회장님을 실제 라인에 포함할 수 없습니다.';
+		if (!delegateAt) {
+			var ordered = state.steps.filter(function(step) { return step.role !== 'RECIPIENT'; });
+			var last = ordered.length ? ordered[ordered.length - 1] : null;
+			if (!last || last.role !== 'APPROVAL' || Number(last.mberSn) !== CHAIRMAN_SN) return '전결 OFF 상태에서는 회장님이 실제 실행순서의 마지막 결재자여야 합니다.';
+		}
+		return '';
+	}
+
+	$(function() {
+		loadMeta();
+
+		$('#type-search').on('keyup', renderTypeList);
+		$('#type-list').on('click', '.type-item', function() { selectType($(this).data('code')); });
+		$('#department-select').on('change', function() {
+			var next = String($(this).val() || '');
+			if (!next || next === state.selectedDepartment) return;
+			if (!confirmDiscard()) {
+				$(this).val(state.selectedDepartment).trigger('change.select2');
+				return;
+			}
+			state.selectedDepartment = next;
+			loadRule();
+		});
+		$('#condition-select').on('change', function() {
+			var next = String($(this).val() || 'DEFAULT');
+			if (next === state.selectedCondition) return;
+			if (!confirmDiscard()) {
+				$(this).val(state.selectedCondition).trigger('change.select2');
+				return;
+			}
+			state.selectedCondition = next;
+			loadRule();
+		});
+		$('#member-department-filter').on('change', renderMemberSelect);
+		$('#add-member').on('click', function() { addStep('MEMBER'); });
+		$('#add-team-leader').on('click', function() { addStep('TEAM_LEADER'); });
+		$('#member-select').on('select2-selecting', function(event) {
+			if (event && event.val) $(this).val(event.val);
+		});
+		$('#chairman-delegate').on('change', function() {
+			if ($(this).prop('checked')) {
+				var chairman = state.steps.filter(function(step) { return Number(step.mberSn) === CHAIRMAN_SN; });
+				if (chairman.length && !window.confirm('전결을 ON으로 변경하면 실제 결재선에서 회장님이 제거됩니다. 계속하시겠습니까?')) {
+					$(this).prop('checked', false);
+					return;
+				}
+				state.steps = state.steps.filter(function(step) { return Number(step.mberSn) !== CHAIRMAN_SN; });
+			} else {
+				var chairmanMember = memberBySn(CHAIRMAN_SN);
+				var existingChairman = null;
+				state.steps = state.steps.filter(function(step) {
+					if (Number(step.mberSn) !== CHAIRMAN_SN) return true;
+					existingChairman = step;
+					return false;
+				});
+				existingChairman = existingChairman || normalizeStep({
+					role_type: 'APPROVAL',
+					target_type: 'MEMBER',
+					mber_sn: CHAIRMAN_SN,
+					mber_nm: chairmanMember ? chairmanMember.name : '황영구',
+					dept_nm: chairmanMember ? chairmanMember.deptName : '',
+					ofcps_nm: chairmanMember ? chairmanMember.position : '회장'
+				}, state.steps.length);
+				existingChairman.role = 'APPROVAL';
+				existingChairman.targetType = 'MEMBER';
+				existingChairman.mberSn = CHAIRMAN_SN;
+				state.steps.push(existingChairman);
+			}
+			renderDelegateHelp();
+			renderLanes();
+			setDirty();
+			renderPreview();
+		});
+
+		$('#ordered-lane, #recipient-lane').on('click', '.btn-remove-step', function() {
+			var id = String($(this).closest('[data-id]').data('id'));
+			state.steps = state.steps.filter(function(step) { return String(step.clientId) !== id || step.locked || step.system; });
+			renderLanes();
+			setDirty();
+			renderPreview();
+		});
+		$('#ordered-lane').on('click', '.btn-move-up, .btn-move-down', function() {
+			var id = String($(this).closest('[data-id]').data('id'));
+			var indexes = orderedIndexes();
+			var currentPosition = -1;
+			for (var i = 0; i < indexes.length; i++) if (String(state.steps[indexes[i]].clientId) === id) currentPosition = i;
+			var targetPosition = $(this).hasClass('btn-move-up') ? currentPosition - 1 : currentPosition + 1;
+			if (currentPosition < 0 || targetPosition < 0 || targetPosition >= indexes.length) return;
+			var currentIndex = indexes[currentPosition];
+			var targetIndex = indexes[targetPosition];
+			if (state.steps[currentIndex].locked || state.steps[targetIndex].locked) return;
+			var temp = state.steps[currentIndex];
+			state.steps[currentIndex] = state.steps[targetIndex];
+			state.steps[targetIndex] = temp;
+			renderLanes();
+			setDirty();
+			renderPreview();
+		});
+
+		$('#refresh-preview').on('click', loadPreview);
+		$('#copy-common').on('click', function() {
+			setDirty(true);
+			$('#source-box').html('<span class="label label-primary">새 부서 전용 규칙</span>');
+			notify('info', '현재 결재선을 변경 없이 부서 전용 규칙으로 고정할 준비가 되었습니다. 변경사유를 입력한 뒤 규칙 저장을 눌러야 적용됩니다.');
+		});
+		$('#reset-override').on('click', function() {
+			if (!window.confirm('부서 전용 규칙을 삭제하고 공통 규칙으로 되돌리시겠습니까?')) return;
+			var reason = $.trim($('#change-reason').val());
+			if (!reason) {
+				notify('warning', '공통 규칙으로 되돌리는 사유를 입력하세요.');
+				$('#change-reason').focus();
+				return;
+			}
+			setLoading(true);
+			request({
+				url: API_BASE + '/reset-override',
+				type: 'POST',
+				data: {
+					approval_ty_code: state.selectedType.code,
+					dept_code: state.selectedDepartment,
+					condition_code: state.selectedCondition,
+					lock_version: Number(valueOf(state.rule || {}, ['lock_version'], 0)),
+					change_reason: reason
+				}
+			})
+				.done(function(result) {
+					try { unwrap(result); notify('success', '공통 규칙으로 되돌렸습니다.'); loadRule(); }
+					catch (error) { notify('error', error.message); }
+				})
+				.always(function() { setLoading(false); });
+		});
+		$('#history-list').on('click', '.btn-restore', function() {
+			var ruleSn = $(this).data('rule-sn');
+			if (!ruleSn || !window.confirm('선택한 이전 버전을 새 버전으로 복원하시겠습니까?')) return;
+			var reason = $.trim($('#change-reason').val());
+			if (!reason) {
+				notify('warning', '복원 사유를 변경사유에 입력하세요.');
+				$('#change-reason').focus();
+				return;
+			}
+			setLoading(true);
+			request({
+				url: API_BASE + '/restore',
+				type: 'POST',
+				data: {
+					rule_sn: ruleSn,
+					restore_rule_sn: ruleSn,
+					source_rule_sn: ruleSn,
+					lock_version: Number(valueOf(state.rule || {}, ['lock_version'], 0)),
+					change_reason: reason
+				}
+			})
+				.done(function(result) {
+					try { unwrap(result); notify('success', '선택한 버전을 복원했습니다.'); loadRule(); }
+					catch (error) { notify('error', error.message); }
+				})
+				.always(function() { setLoading(false); });
+		});
+		$('#save-rule').on('click', function() {
+			var validationMessage = validateRule();
+			if (validationMessage) { notify('warning', validationMessage); return; }
+			var reason = $.trim($('#change-reason').val());
+			if (!reason) {
+				notify('warning', '변경사유를 입력하세요.');
+				$('#change-reason').focus();
+				return;
+			}
+			setLoading(true);
+			request({ url: API_BASE + '/rule', type: 'POST', data: makePayload(true) })
+				.done(function(result) {
+					try {
+						var data = unwrap(result);
+						notify('success', valueOf(result, ['message'], '결재라인 규칙을 저장했습니다.'));
+						renderRule(data);
+					} catch (error) { notify('error', error.message); }
+				})
+				.always(function() { setLoading(false); });
+		});
+
+		$(window).on('beforeunload', function() {
+			if (state.dirty) return '저장하지 않은 결재라인 변경사항이 있습니다.';
+		});
+	});
+})(jQuery);
+</script>
+
+{% endblock %}

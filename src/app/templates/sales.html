@@ -131,6 +131,7 @@ tbody .btnUpdate, tbody .btnPrint{
 									<col width="110">
 									<col width="110">
 									<col width="100">
+									<col width="90">
 									<col width="1">
 								</colgroup>
 								<thead>
@@ -207,6 +208,11 @@ tbody .btnUpdate, tbody .btnPrint{
 										</th>
 										<th class="hasinput">
 										</th>
+										<th class="hasinput">
+										</th>
+										<th class="hasinput">
+											<input type="number" class="form-control" min="1" step="1" placeholder="[전체]" id="s_approval_sn" name="s_approval_sn">
+										</th>
 										<th class="hasinput text-right">
 											<div class="btn-group">
 												<button type="button" class="btn btn-table btn-primary" title="검색" id="btnSearch"><i class="fa fa-search"></i></button>
@@ -229,6 +235,7 @@ tbody .btnUpdate, tbody .btnPrint{
 										<th style="text-align:left!important;">단가</th>
 										<th style="text-align:left!important;">금액</th>
 										<th>출고일</th>
+										<th>결재번호</th>
 										<th class="text-right">
 											<div class="btn-group">
 												<button type="button" class="btn btn-table btn-warning" title="등록" data-toggle="modal" href="#popBox1" data-action="insert"><i class="fa fa-plus"></i></button>
@@ -350,6 +357,7 @@ getSalesList = function()
 					's_prdlst_se_code': $('#dtList1').find('#s_prdlst_se_code').val(),
 					's_model_no': $('#dtList1').find('#s_model_no').val(),
 					's_spt_nm': $('#dtList1').find('#s_spt_nm').val(),
+					's_approval_sn': $('#dtList1').find('#s_approval_sn').val(),
 				});
             },
             error: function(pJqXHR, pTextStatus, pErrorThrown) {
@@ -408,9 +416,10 @@ getSalesList = function()
 					return result.toString().toFormat('NUMBER');
 				}
 			},
-            { data: 'dlivy_de' , className: 'text-center'},
+			{ data: 'dlivy_de' , className: 'text-center'},
+			{ data: 'approval_sn', className: 'text-center', defaultContent: '' },
 
-            { data: 'ctmmny_sn', className: 'hasinput text-right', orderable: false,
+			{ data: 'ctmmny_sn', className: 'hasinput text-right', orderable: false,
 			    render: function(data, type, row, meta) {
 					var html = '';
 					html += '<div class="btn-group">';

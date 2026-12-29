@@ -14,6 +14,7 @@ def get_sales_datatable(params):
 				, a.cntrct_sn
 				, a.prjct_sn
 				, a.delng_sn
+				, a.approval_sn
 				, a.delng_se_code
 				, (SELECT code_nm FROM code WHERE ctmmny_sn=1 AND parnts_code='DELNG_SE_CODE' AND code=a.delng_se_code) AS delng_se_nm
 				, IFNULL(a.ddt_man, '9999-99-99') AS ddt_man
@@ -86,6 +87,10 @@ def get_sales_datatable(params):
     if "s_spt_nm" in params and params["s_spt_nm"]:
         query += " AND c.spt_nm LIKE %s"
         data.append("%{}%".format(params["s_spt_nm"]))
+
+    if "s_approval_sn" in params and params["s_approval_sn"]:
+        query += " AND a.approval_sn=%s"
+        data.append(params["s_approval_sn"])
 
     return dt_query(query, data, params)
 
@@ -183,6 +188,10 @@ def get_sales_summary(params):
     if "s_spt_nm" in params and params["s_spt_nm"]:
         query += " AND c.spt_nm LIKE %s"
         data.append("%{}%".format(params["s_spt_nm"]))
+
+    if "s_approval_sn" in params and params["s_approval_sn"]:
+        query += " AND a.approval_sn=%s"
+        data.append(params["s_approval_sn"])
 
     g.curs.execute(query, data)
     result = g.curs.fetchone()
@@ -1376,20 +1385,6 @@ def update_equipment_establish(params):
                     query = """INSERT INTO cost(cntrct_sn, prjct_sn, cntrct_execut_code, ct_se_code, purchsofc_sn, model_no, qy, puchas_amount, extra_sn, regist_dtm, register_id, cost_type)
                                 VALUES (%(cntrct_sn)s, %(prjct_sn)s, 'E', '5', %(name)s, %(model_no)s, %(qy)s, %(puchas_amount)s, %(extra_sn)s, NOW(), %(register_id)s, %(cost_type)s)"""
                     g.curs.execute(query, pParams)
-            if s != 0:
-                pParams = {}
-                for key in ["cntrct_sn", "prjct_sn", "name", "register_id"]:
-                    pParams[key] = c[key]
-                pParams["model_no"] = ""
-                pParams["cost_type"] = 4
-                pParams["qy"] = 1
-                pParams["puchas_amount"] = -1 * s
-                pParams["extra_sn"] = extra_sn
-
-                query = """INSERT INTO cost(cntrct_sn, prjct_sn, cntrct_execut_code, ct_se_code, purchsofc_sn, model_no, qy, puchas_amount, extra_sn, regist_dtm, register_id, cost_type)
-                            VALUES (%(cntrct_sn)s, %(prjct_sn)s, 'E', '5', %(name)s, %(model_no)s, %(qy)s, %(puchas_amount)s, %(extra_sn)s, NOW(), %(register_id)s, %(cost_type)s)"""
-                g.curs.execute(query, pParams)
-
         else:
             query = """INSERT INTO outsrc(cntrct_sn, prjct_sn, outsrc_fo_sn, cntrct_de, pymnt_mth, rspnber_nm, rspnber_telno, charger_nm, charger_telno, regist_dtm, register_id)
                         VALUES(%(cntrct_sn)s, %(prjct_sn)s, %(name)s, %(date)s, %(pymnt_mth)s, %(owner)s, %(owner_telno)s, %(dam)s, %(dam_telno)s, NOW(), %(register_id)s)"""
@@ -1436,6 +1431,14 @@ def update_equipment_establish(params):
                     query = """INSERT INTO cost(cntrct_sn, prjct_sn, cntrct_execut_code, ct_se_code, purchsofc_sn, model_no, qy, puchas_amount, extra_sn, regist_dtm, register_id, cost_type)
                                 VALUES (%(cntrct_sn)s, %(prjct_sn)s, 'E', '5', %(name)s, %(model_no)s, %(qy)s, %(puchas_amount)s, %(extra_sn)s, NOW(), %(register_id)s, %(cost_type)s)"""
                     g.curs.execute(query, pParams)
+
+        # 로지텍자재(E/3)로 따로 집계하는 금액은 신규 업체도 도급비(E/5)에서 차감한다.
+        if s != 0:
+            g.curs.execute(
+                """INSERT INTO cost(cntrct_sn, prjct_sn, cntrct_execut_code, ct_se_code, purchsofc_sn, model_no, qy, puchas_amount, extra_sn, regist_dtm, register_id, cost_type)
+                   VALUES (%(cntrct_sn)s, %(prjct_sn)s, 'E', '5', %(name)s, '', 1, %(offset)s, %(extra_sn)s, NOW(), %(register_id)s, 4)""",
+                {**c, "offset": -s, "extra_sn": extra_sn},
+            )
 
 
 def insert_equipment_new(params):
@@ -2572,7 +2575,6 @@ def insert_general_sales_NR(params):
             g.curs.execute(query, (partclr_matter, prjct["prjct_sn"]))
 
 def insert_general_sales_NR_append(params):
-    general_cntrct_sn = 13053
     now = datetime.datetime.now(timezone("Asia/Seoul")).strftime("%Y-%m-%d")
     total_samount = 0
     cost_data = []
@@ -2610,6 +2612,7 @@ def insert_general_sales_NR_append(params):
         data["delng_ty_code"] = "1"
         data["cntrct_sn"] = params["cntrct_sn"]
         data["prjct_sn"] = get_project_by_cntrct_nm(data["cntrct_sn"])["prjct_sn"]
+        data["approval_sn"] = params.get("approval_sn")
         data["ddt_man"] = None
         data["delng_se_code"] = "P"
         data["dlamt"] = (
@@ -2756,7 +2759,7 @@ def insert_general_sales_NR_append(params):
             "INSERT INTO contract_table(cntrct_de, cntrct_sn, cntrct_amount) VALUES (%(cntrct_de)s, %(cntrct_sn)s, %(total_samount)s)",
             {
                 "cntrct_de": now,
-                "cntrct_sn": general_cntrct_sn,
+                "cntrct_sn": params["cntrct_sn"],
                 "total_samount": total_samount,
             },
         )

@@ -282,6 +282,9 @@ updateAccount = function(cntrct_sn, bcnc_sn, before, expect_de)
                         am = ' name="am" data-sn="'+pValue.taxbil_sn+'" ';
                     }
                     var update = pValue.price_4 == '' ? ' name="update_de" data-cntrct="'+pValue.cntrct_sn+'" data-bcnc="'+pValue.bcnc_sn+'" data-de="'+pValue.sales_expect_de+'" ' : '';
+                    if (pValue.diff.toString().toFormat('NUMBER') == '0') {
+                        return true;
+                    }
 					html += `<tr class="${_class}">`;
 					html += '    <td class=""><span data-cntrct="'+pValue.cntrct_sn+'" data-sn="'+pValue.taxbil_sn+'"></span>'+pValue.dlivy_de+'</td>';
 					html += '    <td class=""><span data-cntrct="'+pValue.cntrct_sn+'" data-sn="'+pValue.taxbil_sn+'"></span>'+pValue.bcnc_nm+'</td>';

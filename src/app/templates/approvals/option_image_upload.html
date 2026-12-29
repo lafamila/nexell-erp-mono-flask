@@ -1,0 +1,178 @@
+<table class="table table-bordered table-form sub-table" style="width:35%!important;">
+    <colgroup>
+        <col width="25%">
+        <col width="25%">
+        <col width="25%">
+        <col width="25%">
+    </colgroup>
+    <thead>
+        <tr>
+            <th colspan="4" class="sub-title colorN text-center"><span>이미지 업로드</span></th>
+        </tr>
+    </thead>
+    <tbody>
+        <tr>
+            <td class="hasinput" colspan="4">
+                <input class="upload-name" value="파일을 첨부해주세요." disabled="disabled">
+                <label for="ex_filename">첨부하기</label>
+                <input type="file" id="ex_filename" name="ex_filename" class="upload-hidden" accept="image/*,application/pdf" multiple="multiple">
+            </td>
+        </tr>
+    </tbody>
+    <tbody role="images_row" style="display:none;">
+        <tr data-row="images_tr">
+            <td colspan="4">
+                <input type="hidden" name="f_sn[]" value="">
+            </td>
+        </tr>
+    </tbody>
+</table>
+<div id="images"></div>
+<script>
+    window.optionImagePendingUploads = 0;
+
+    function resetOptionImageRows(count){
+        var tbody = $(document).find("tbody[role='images_row']");
+        var origin = $(tbody).find("tr").eq(0).clone(true);
+        $(origin).find("input[name='f_sn[]']").val("");
+        $(tbody).empty();
+        for(let i=0;i<count;i++){
+            $(tbody).append($(origin).clone(true));
+        }
+    }
+
+    function finishOptionImageUpload(){
+        window.optionImagePendingUploads = Math.max(0, window.optionImagePendingUploads - 1);
+        if(window.optionImagePendingUploads === 0){
+            $("#my-spinner").hide();
+            $("#btnSave").prop("disabled", false);
+        }
+    }
+
+    {% if init %}
+    $(document).off("change.optionImageUpload", "#ex_filename").on("change.optionImageUpload", "#ex_filename", function(){
+        if(window.optionImagePendingUploads > 0){
+            alert("기존 첨부파일 업로드가 완료된 후 다시 선택해주세요.");
+            $(this).val("");
+            return;
+        }
+
+        var files = this.files;
+        if(files.length === 0){
+            return;
+        }
+
+        resetOptionImageRows(files.length);
+        $(document).find(".upload-name").val(Array.from(files).map((file)=>file.name).join(", "));
+        window.optionImagePendingUploads = files.length;
+        $("#my-spinner").show();
+        $("#btnSave").prop("disabled", true);
+
+        for(let i=0;i<files.length;i++){
+            const file = files[i];
+            var params = {
+                "filesize": file.size,
+                "ext": file.name.split(".").pop(),
+                "order": i
+            };
+            $.ajax({
+                url: '/api/common/get_upload_file_id',
+                method: 'POST',
+                data: params,
+                success: function(pResult){
+                    createOptionImageChunk(
+                        pResult.order,
+                        pResult.file_sn,
+                        pResult.filename,
+                        file,
+                        pResult.filesize,
+                        0,
+                        0
+                    );
+                },
+                error: function(){
+                    finishOptionImageUpload();
+                    alert("첨부파일 정보를 생성하지 못했습니다.");
+                }
+            });
+        }
+    });
+
+    function createOptionImageChunk(order, file_sn, name, file, chunk_size, start, idx){
+        let chunk_end = Math.min(start + chunk_size, file.size);
+        const chunk = file.slice(start, chunk_end);
+        const form = new FormData();
+        const dot = name.lastIndexOf(".");
+        const filename = dot === -1 ? name : name.substring(0, dot);
+        const ext = dot === -1 ? "" : name.substring(dot + 1);
+        form.append('file', chunk, filename + (ext === "" ? "" : "." + ext) + "." + idx);
+
+        let request = new XMLHttpRequest();
+        request.open("POST", "/api/common/chunk_upload", true);
+        request.setRequestHeader("Content-Range", "bytes " + start + "-" + (chunk_end - 1) + "/" + file.size);
+        request.onload = function(){
+            let result = JSON.parse(request.response);
+            if(!result.status){
+                finishOptionImageUpload();
+                alert(result.msg);
+                return;
+            }
+            if(chunk_end < file.size){
+                createOptionImageChunk(order, file_sn, name, file, chunk_size, chunk_end, idx + 1);
+                return;
+            }
+            $(document).find("[name='f_sn[]']").eq(order).val(file_sn);
+            finishOptionImageUpload();
+        };
+        request.onerror = function(){
+            finishOptionImageUpload();
+            alert("첨부파일 업로드 중 오류가 발생했습니다.");
+        };
+        request.send(form);
+    }
+    {% endif %}
+
+    function loadOptionApprovalImages(){
+        var file_sns = [];
+        $(document).find("[name='f_sn[]']").each(function(_, tag){
+            var file_sn = String($(tag).val() || "").trim();
+            if(file_sn !== ""){
+                file_sns.push(file_sn);
+            }
+        });
+
+        $("#images").html("");
+        if(file_sns.length === 0){
+            $("#last").find("tbody").eq(0).find("td").eq(1).html("");
+            return;
+        }
+
+        $.ajax({
+            url: '/api/common/get_files_name',
+            method: 'POST',
+            data: JSON.stringify({"f_sns": file_sns}),
+            dataType: 'json',
+            contentType: "application/json; charset=utf-8",
+            processData: false,
+            success: function(paths){
+                var images = $("#images").empty();
+                $.each(paths, function(_, path){
+                    var encodedPath = String(path).split("/").map(encodeURIComponent).join("/");
+                    var fileUrl = "/static/files/" + encodedPath;
+                    if(String(path).toLowerCase().endsWith(".pdf")){
+                        $("<a>", {
+                            href: fileUrl,
+                            target: "_blank",
+                            rel: "noopener noreferrer",
+                            text: "첨부파일"
+                        }).appendTo(images);
+                    }
+                    else{
+                        $("<img>", {src: fileUrl}).css("max-width", "100%").appendTo(images);
+                    }
+                });
+                $("#last").find("tbody").eq(0).find("td").eq(1).html(paths.length > 0 ? "하단 첨부" : "");
+            }
+        });
+    }
+</script>

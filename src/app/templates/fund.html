@@ -781,6 +781,11 @@ $(function(){
 												<input type="hidden" name="before_acnut_code">
 											</td>
 										</tr>
+										<tr><th>비고</th>
+											<td class="hasinput">
+												<textarea class="form-control" id="rm" name="rm" rows="3" maxlength="255"></textarea>
+											</td>
+										</tr>
 									</tbody>
 								</table>
 							</form>
@@ -822,6 +827,7 @@ formReset = function(pMode = '')
 		$('#popBox1').find('#cnnc_sn').val('').trigger('change');
 		$('#popBox1').find('#acnut_code').val('').trigger('change');
 		$('#popBox1').find('#before_acnut_code').val('').trigger('change');
+		$('#popBox1').find('#rm').val('');
 		// $('#popBox1').find('#cntrct_sn').yReadonly(false);
 		// $('#popBox1').find('#prjct_sn').yReadonly(false);
 		$('#popBox1').find('#project').hide();
@@ -889,6 +895,7 @@ getFund = function(s_cntrct_sn, s_rcppay_sn)
 				$('#popBox1').find('#amount').val(data.amount);
 				$('#popBox1').find('#acnut_code').val(data.acnut_code).trigger('change');
 				$('#popBox1').find('#before_acnut_code').yVal(data.acnut_code);
+				$('#popBox1').find('#rm').val(data.rm || '');
 				$('#popBox1').data('action', 'update');
 				$('#popBox1').modal('show');
 			}
@@ -1429,6 +1436,10 @@ div.report table .text-small{
 </div><!--modal-->
 <script type="text/javascript">
 
+escapeFundText = function(value){
+    return $('<div>').text(value || '').html();
+};
+
 valid = function(pResults, i, j){
     if(j >= pResults.length){
         return false;
@@ -1571,7 +1582,7 @@ getReport = function(s_rcppay_de)
                     s1 += '    <td class="text-center colorLP"'+border+' colspan="4"></td>';
 					s1 += '    <td class="text-center"'+border+'>'+pValue.prvent_nm+'</td>';
 					s1 += '    <td class="text-number"'+border+'>'+pValue.amount.toString().toFormat('NUMBER')+'</td>';
-					s1 += '    <td class="text-left"'+border+'></td>';
+					s1 += '    <td class="text-left"'+border+'>'+escapeFundText(pValue.rm)+'</td>';
 					s1 += '</tr>';
                 });
                 var s2 = '';
@@ -1591,7 +1602,7 @@ getReport = function(s_rcppay_de)
 					s2 += '    <td class="text-center"'+border+'>'+pValue.bil_exprn_de+'</td>';
 					s2 += '    <td class="text-center"'+border+'>'+pValue.prvent_nm+'</td>';
 					s2 += '    <td class="text-number"'+border+'>'+pValue.amount.toString().toFormat('NUMBER')+'</td>';
-					s2 += '    <td class="text-left"'+border+'></td>';
+					s2 += '    <td class="text-left"'+border+'>'+escapeFundText(pValue.rm)+'</td>';
 					s2 += '</tr>';
                 });
 

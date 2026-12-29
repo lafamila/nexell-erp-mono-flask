@@ -29,6 +29,11 @@ from pytz import timezone
 bp = Blueprint("api_project", __name__, url_prefix="/api/project")
 
 
+def _exclude_bf_general_sale_costs(costs):
+    """Keep 일반판매 C/1 rows out of the BF 수주계약 view."""
+    return [cost for cost in costs if str(cost.get("ct_se_code")) != "1"]
+
+
 @bp.before_request
 def connect():
     g.db = DB()
@@ -550,7 +555,9 @@ def ajax_get_reportBF():
         result["cCostListExtra"] = prj.get_c_cost_list_extra(params)
         result["eCostListExtra"] = prj.get_e_cost_list_extra(params)
         result["gCostListExtra"] = prj.get_g_cost_list_extra(params)
-        result["cCostList"] = prj.get_c_cost_list(params)
+        result["cCostList"] = _exclude_bf_general_sale_costs(
+            prj.get_c_cost_list(params)
+        )
         result["eCostList"] = prj.get_e_cost_list(params)
         result["gCostList"] = prj.get_g_cost_list(params)
 
@@ -837,7 +844,27 @@ def get_cost_bf_bd():
         result = dict()
         prjct = prj.get_project_by_cntrct_nm(params["s_cntrct_sn"])
         params["s_prjct_sn"] = prjct["prjct_sn"]
+        contract = prj.get_contract(params)
         result["cCostList"] = prj.get_c_cost_list(params)
+        if contract and contract["prjct_ty_code"] == "BF":
+            result["cCostList"] = _exclude_bf_general_sale_costs(
+                result["cCostList"]
+            )
+        elif (
+            contract
+            and contract["progrs_sttus_code"] == "B"
+            and "approval_sn" not in params
+            and contract["prjct_ty_code"] == "BD"
+        ):
+            result["cCostList"] = [
+                cost
+                for cost in result["cCostList"]
+                if not (
+                    str(cost.get("cost_date")) == "0000-00-00"
+                    and str(cost.get("purchsofc_sn")) == "2"
+                    and str(cost.get("ct_se_code")) == "1"
+                )
+            ]
         result["cCostListByExtra"] = dict()
         for cost in result["cCostList"]:
             extra_sn = cost["extra_sn"]

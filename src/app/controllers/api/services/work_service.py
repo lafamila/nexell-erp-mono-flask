@@ -86,7 +86,10 @@ def get_vacation_member(params):
 
 def get_work_daily_summary(params, limit):
     query = """SELECT COUNT(*) AS total_count
-                    , SUM(IF((w.WSTime IS NOT NULL AND w.WSTime > %s),1, 0)) AS rate_count
+                    , SUM(IF((m.check_rate='1'
+                              AND w.WSTime IS NOT NULL
+                              AND STR_TO_DATE(w.WorkDate, '%%Y%%m%%d') >= m.enter_de
+                              AND w.WSTime > %s), 1, 0)) AS rate_count
                     , SUM(IF((v.vacation_type IN (1,4,7)), 1, 0)) AS off_count
                     , SUM(IF((v.vacation_type IN (8, 9)), 1, 0)) AS out_count
                 FROM member m
@@ -233,7 +236,14 @@ def get_work(params):
                     END)) AS rate_tot
                     , Name AS name 
                     , Sabun AS mber_sn
-                    FROM T_SECOM_WORKHISTORY WHERE 1=1 AND WorkDate LIKE %s AND WorkDate<= %s GROUP BY Name, Sabun) wt
+                    FROM T_SECOM_WORKHISTORY wh
+                    INNER JOIN member history_member
+                    ON history_member.mber_sn=wh.Sabun
+                    WHERE 1=1
+                    AND wh.WorkDate LIKE %s
+                    AND wh.WorkDate<= %s
+                    AND STR_TO_DATE(wh.WorkDate, '%%Y%%m%%d') >= history_member.enter_de
+                    GROUP BY wh.Name, wh.Sabun) wt
                 ON m.mber_sn=wt.mber_sn
                 LEFT OUTER JOIN (SELECT * FROM T_SECOM_WORKHISTORY WHERE workdate=%s) w 
                 ON m.mber_sn=w.Sabun

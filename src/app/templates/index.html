@@ -923,15 +923,8 @@ getTodo = function(s_ddt_man)
             $(document).find("#new-contract").find("tbody").html(contract_html);
             $(document).find("#new-contract").find("tbody").yRowspan(1);
             $(document).find("#new-contract").find("tbody").yRowspan(2);
-			if(parseInt(pResult.type) == 0){
-				$("#todo-title-left").html("오 전");
-				$("#todo-title-right").html("오 후");
-			}
-			else{
-				$("#todo-title-left").html("당일계획");
-				$("#todo-title-right").html("전일활동현황");
-
-			}
+			$("#todo-title-left").html("오 전");
+			$("#todo-title-right").html("오 후");
 			var html = '';
             var before = '';
             $.each(pResult.data, function(pIndex, pValue){

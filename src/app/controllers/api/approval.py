@@ -14,6 +14,7 @@ from flask import (
 )
 from .services import member_service as mber
 from .services import approval_service as apvl
+from .services import approval_line_service as approval_line
 from .services import project_service as prj
 from app.connectors import DB
 from app.helpers import session_helper
@@ -24,6 +25,36 @@ from datetime import datetime
 from pytz import timezone
 
 bp = Blueprint("api_approval", __name__, url_prefix="/api/approval")
+
+
+def _required_cooperator_error(approval_ty_code, approval_list):
+    """Return an error when a mandatory cooperator is missing."""
+    if int(approval_ty_code) != 15:
+        return None
+    cooperators = {
+        int(member["mber_sn"])
+        for member in approval_list
+        if int(member["reg_type"]) == 0
+    }
+    if 21 not in cooperators:
+        return "해당 품의는 필수 협조자[이학용]가 지정되어야 합니다."
+    return None
+
+
+def _approval_line_error_response(error):
+    """Return the public validation payload used by approval-line APIs."""
+    if hasattr(error, "as_dict"):
+        return jsonify(error.as_dict()), getattr(error, "status_code", 400)
+    return jsonify({"status": False, "message": str(error)}), 500
+
+
+def _require_approval_line_admin():
+    member = session.get("member")
+    if not member:
+        return jsonify({"status": False, "message": "로그인이 필요합니다."}), 401
+    if int(member.get("auth_cd", 0)) != 1:
+        return jsonify({"status": False, "message": "수정 권한이 없습니다."}), 403
+    return None
 
 
 @bp.before_request
@@ -75,10 +106,112 @@ def get_approval_template():
         return make_response(str(e), 500)
 
 
+@bp.route("/line-admin/meta", methods=["GET"])
+def get_approval_line_meta():
+    denied = _require_approval_line_admin()
+    if denied:
+        return denied
+    try:
+        return jsonify({"status": True, "data": approval_line.get_meta()})
+    except approval_line.ApprovalLineError as error:
+        return _approval_line_error_response(error)
+
+
+@bp.route("/line-admin/rule", methods=["GET"])
+def get_approval_line_rule():
+    denied = _require_approval_line_admin()
+    if denied:
+        return denied
+    try:
+        return jsonify(
+            {"status": True, "data": approval_line.get_rule(request.args.to_dict())}
+        )
+    except approval_line.ApprovalLineError as error:
+        return _approval_line_error_response(error)
+
+
+@bp.route("/line-admin/preview", methods=["POST"])
+def preview_approval_line_rule():
+    denied = _require_approval_line_admin()
+    if denied:
+        return denied
+    try:
+        return jsonify(
+            {"status": True, "data": approval_line.preview_rule(request.get_json() or {})}
+        )
+    except approval_line.ApprovalLineError as error:
+        return _approval_line_error_response(error)
+
+
+def _approval_line_write(action):
+    denied = _require_approval_line_admin()
+    if denied:
+        return denied
+    try:
+        result = action(
+            request.get_json() or {}, session["member"].get("member_id", "")
+        )
+        return jsonify({"status": True, "data": result})
+    except approval_line.ApprovalLineError as error:
+        # after_request commits every non-500 response.  Explicitly roll back a
+        # failed append so a partial revision/head row can never be committed.
+        g.db.conn.rollback()
+        return _approval_line_error_response(error)
+    except Exception as error:
+        g.db.conn.rollback()
+        return _approval_line_error_response(error)
+
+
+@bp.route("/line-admin/rule", methods=["POST"])
+def save_approval_line_rule():
+    return _approval_line_write(approval_line.save_rule)
+
+
+@bp.route("/line-admin/reset-override", methods=["POST"])
+def reset_approval_line_override():
+    return _approval_line_write(approval_line.reset_override)
+
+
+@bp.route("/line-admin/restore", methods=["POST"])
+def restore_approval_line_rule():
+    return _approval_line_write(approval_line.restore_rule)
+
+
+@bp.route("/resolve-line", methods=["POST"])
+def resolve_current_approval_line():
+    """Resolve the managed line for the logged-in drafter's new document."""
+    if "member" not in session:
+        return jsonify({"status": False, "message": "로그인이 필요합니다."}), 401
+    params = request.get_json() or {}
+    member = mber.get_member(session["member"]["member_sn"])
+    try:
+        condition_code = approval_line.determine_condition_code(
+            params.get("approval_ty_code"),
+            member["dept_code"],
+            params.get("data") or {},
+        )
+        result = approval_line.build_approval_line(
+            params.get("approval_ty_code"),
+            member["dept_code"],
+            session["member"]["member_sn"],
+            condition_code,
+        )
+        return jsonify({"status": True, "data": result})
+    except approval_line.ApprovalLineError as error:
+        return _approval_line_error_response(error)
+
+
 @bp.route("/ajax_update_approval_member", methods=["POST"])
 def ajax_update_approval_member():
     try:
         params = request.get_json()
+        approval = apvl.get_approval(params)
+        params["approval_ty_code"] = approval["approval_ty_code"]
+        error = _required_cooperator_error(
+            approval["approval_ty_code"], params.get("approval_list") or []
+        )
+        if error:
+            return make_response(error, 501)
         apvl.insert_approval_member(params)
         return jsonify(
             {
@@ -119,6 +252,52 @@ def ajax_insert_approval():
     team_code = {1: "TS", 2: "BI", 3: "BI"}
     approval_ty_code = int(params["approval_ty_code"])
     approval_detail = apvl.get_approval_detail(approval_ty_code)
+
+    # Managed rules are authoritative for newly-created documents.  If no
+    # rule exists (or the migration is not installed yet), execution falls
+    # through to the unchanged legacy validator below.
+    try:
+        condition_code = approval_line.determine_condition_code(
+            approval_ty_code,
+            member["dept_code"],
+            params.get("data") or {},
+        )
+        managed_line = approval_line.build_approval_line(
+            approval_ty_code,
+            member["dept_code"],
+            session["member"]["member_sn"],
+            condition_code,
+            requested_approval_list=params.get("approval_list") or [],
+        )
+    except approval_line.ApprovalLineError as error:
+        return _approval_line_error_response(error)
+
+    if managed_line.get("configured"):
+        params["approval_list"] = managed_line["approval_list"]
+        error = _required_cooperator_error(
+            approval_ty_code, params["approval_list"]
+        )
+        if error:
+            return make_response(error, 501)
+        params["approval_line_rule_sn"] = managed_line["rule_sn"]
+        params["chairman_delegate_at"] = managed_line["chairman_delegate_at"]
+        apvl_sn = apvl.insert_approval(params)
+        params["approval_sn"] = apvl_sn
+        apvl.insert_approval_member(params)
+        approval_line.update_approval_snapshot(apvl_sn, managed_line)
+        return jsonify(
+            {
+                "status": True,
+                "message": "성공적으로 입력되었습니다.",
+                "approval_sn": apvl_sn,
+            }
+        )
+
+    error = _required_cooperator_error(
+        approval_ty_code, params.get("approval_list") or []
+    )
+    if error:
+        return make_response(error, 501)
 
     if int(session["member"]["member_sn"]) == 66:
         apvl_sn = apvl.insert_approval(params)
@@ -562,6 +741,13 @@ def update_approval():
 
         result = mber.member_check(member_id, member_pw)
         if result["status"]:
+            approval = apvl.get_approval(params)
+            current_members = apvl.get_approval_member(params)
+            error = _required_cooperator_error(
+                approval["approval_ty_code"], current_members
+            )
+            if error:
+                return make_response(error, 501)
             apvl.update_approval(params)
             member_list = apvl.get_approval_member(params)
             member_list = [m for m in member_list if m["reg_type"] in (0, 1)]
@@ -570,8 +756,9 @@ def update_approval():
                 if m["approval_status_code"] in (-1, 0):
                     isEnd = False
             if isEnd:
-                approval = apvl.get_approval(params)
                 approval["approval_data"] = json.loads(approval["approval_data"])
+                if int(approval["approval_ty_code"]) in (25, 62, 63):
+                    approval["approval_data"]["approval_sn"] = approval["approval_sn"]
                 return jsonify({"status": True, "isEnd": True, "approval": approval})
         else:
             return jsonify(

@@ -586,30 +586,57 @@ getBissSummery = function()
                     if(rate < 5.0) //HERE
                         k_cnts[pValue.mber_sn]++;
                 });
-                var small_tot = [0, 0, 0, 0, 0, 0, 0];
-                var flag = false;
+				var small_tot = [0, 0, 0, 0, 0, 0, 0];
+				var before_group_code = '';
+				var before_group_name = '';
+				var getSubtotalHtml = function(group_name, totals){
+					var subtotal = '';
+					subtotal += '<tr>';
+					subtotal += '    <td class="colorSky " style="vertical-align:middle;" colspan="2">'+group_name+' 계</td>';
+					subtotal += '    <td class="text-center colorSky " style="vertical-align:middle;">'+totals[0]+'</td>';
+					subtotal += '    <td class="text-center colorSky " style="vertical-align:middle;">'+totals[1]+'</td>';
+					subtotal += '    <td class="text-center colorSky " style="vertical-align:middle;">'+totals[2]+'</td>';
+					subtotal += '    <td class="text-center colorSky " style="vertical-align:middle;">'+totals[3]+'</td>';
+					subtotal += '    <td class="text-center colorSky " style="vertical-align:middle;border-right:2px solid black!important;">'+totals[4]+'</td>';
+					subtotal += '    <td class="text-center colorSky " style="vertical-align:middle;" colspan="2"></td>';
+					subtotal += '    <td class="text-center colorSky " style="vertical-align:middle;">'+totals[5]+'</td>';
+					subtotal += '    <td class="text-center colorSky " style="vertical-align:middle;">'+totals[6]+'</td>';
+					subtotal += '</tr>';
+					return subtotal;
+				};
+				var getGroupCode = function(dept_code){
+					return dept_code.replace(/\d+$/, '');
+				};
+				var group_order = [];
+				var rows_by_group = {};
 				$.each(pResult.list, function(pIndex, pValue){
+					var group_code = getGroupCode(pValue.dept_code);
+					if(!rows_by_group.hasOwnProperty(group_code)){
+						group_order.push(group_code);
+						rows_by_group[group_code] = [];
+					}
+					rows_by_group[group_code].push(pValue);
+				});
+				var grouped_list = [];
+				$.each(group_order, function(pIndex, group_code){
+					grouped_list = grouped_list.concat(rows_by_group[group_code]);
+				});
+				$.each(grouped_list, function(pIndex, pValue){
 					var bgColor = '';
 					if (pValue.mber_nm == '총계') {
 						bgColor = 'colorSky';
 					}
-                    if((parseInt(pValue.cntrct_cnt) != 0 || parseInt(pValue.ct_cnt) != 0)){
-                        if(pValue.dept_code[0] != 'T' && pValue.dept_code[0] != 'P' && !flag){
-
-                            html += '<tr>';
-                            html += '    <td class="colorSky " style="vertical-align:middle;" colspan="2">공조팀 계</td>';
-                            html += '    <td class="text-center colorSky " style="vertical-align:middle;">'+small_tot[0]+'</td>';
-                            html += '    <td class="text-center colorSky " style="vertical-align:middle;">'+small_tot[1]+'</td>';
-                            html += '    <td class="text-center colorSky " style="vertical-align:middle;">'+small_tot[2]+'</td>';
-                            html += '    <td class="text-center colorSky " style="vertical-align:middle;">'+small_tot[3]+'</td>';
-                            html += '    <td class="text-center colorSky " style="vertical-align:middle;">'+small_tot[4]+'</td>';
-                            html += '    <td class="text-center colorSky " style="vertical-align:middle;" colspan="2"></td>';
-                            html += '    <td class="text-center colorSky " style="vertical-align:middle;">'+small_tot[5]+'</td>';
-                            html += '    <td class="text-center colorSky " style="vertical-align:middle;">'+small_tot[6]+'</td>';
-                            html += '</tr>';
-                            small_tot = [0, 0, 0, 0, 0, 0, 0];
-                            flag = true;
-                        }
+					if((parseInt(pValue.cntrct_cnt) != 0 || parseInt(pValue.ct_cnt) != 0)){
+						var group_code = getGroupCode(pValue.dept_code);
+						var group_name = pValue.dept_nm.replace(/\d+(?=(팀|사업부)$)|\d+$/g, '');
+						if(before_group_code != '' && before_group_code != group_code){
+							html += getSubtotalHtml(before_group_name, small_tot);
+							small_tot = [0, 0, 0, 0, 0, 0, 0];
+						}
+						if(before_group_code != group_code){
+							before_group_code = group_code;
+							before_group_name = group_name;
+						}
 
                         var k_cnt = k_cnts.hasOwnProperty(pValue.mber_sn) ? k_cnts[pValue.mber_sn] : 0;
                         var s = parseInt(pValue.ct_cnt) + parseInt(pValue.cntrct_cnt) + parseInt(pValue.n_cnt) + parseInt(pValue.s_cnt);
@@ -645,17 +672,9 @@ getBissSummery = function()
                         small_tot[6] += parseInt(pValue.flaw_co == '' ? 0 : pValue.flaw_co);
                     }
 				});
-                html += '<tr>';
-                html += '    <td class="colorSky " style="vertical-align:middle;" colspan="2">빌트인 계</td>';
-                html += '    <td class="text-center colorSky " style="vertical-align:middle;">'+small_tot[0]+'</td>';
-                html += '    <td class="text-center colorSky " style="vertical-align:middle;">'+small_tot[1]+'</td>';
-                html += '    <td class="text-center colorSky " style="vertical-align:middle;">'+small_tot[2]+'</td>';
-                html += '    <td class="text-center colorSky " style="vertical-align:middle;">'+small_tot[3]+'</td>';
-                html += '    <td class="text-center colorSky " style="vertical-align:middle;border-right:2px solid black!important;">'+small_tot[4]+'</td>';
-                html += '    <td class="text-center colorSky " style="vertical-align:middle;" colspan="2"></td>';
-                html += '    <td class="text-center colorSky " style="vertical-align:middle;">'+small_tot[5]+'</td>';
-                html += '    <td class="text-center colorSky " style="vertical-align:middle;">'+small_tot[6]+'</td>';
-                html += '</tr>';
+				if(before_group_code != ''){
+					html += getSubtotalHtml(before_group_name, small_tot);
+				}
 
 				$('#rptBissSummery tbody[role=body]').html(html);
 				$('#rptBissSummery tbody[role=body]').yRowspan(0);
@@ -718,6 +737,9 @@ getSalesExpectReport = function(){
 				var price_sum = pValue.price_sum == '' ? '' : Math.round(pValue.price_sum/DELIMITER);
 				var diff = pValue.diff == '' ? '' : Math.round(pValue.diff/DELIMITER);
 				var rcppay_amount = pValue.rcppay_amount == '' ? '' : Math.round(pValue.rcppay_amount/DELIMITER);
+				if(diff == 0 || diff == ''){
+					return true;
+				}
 				html += `<tr class="${_class}">`;
 				html += '    <td class=""><span data-cntrct="'+pValue.cntrct_sn+'" data-sn="'+pValue.taxbil_sn+'"></span>'+pValue.dlivy_de+'</td>';
 				html += '    <td class=""><span data-cntrct="'+pValue.cntrct_sn+'" data-sn="'+pValue.taxbil_sn+'"></span>'+pValue.bcnc_nm+'</td>';

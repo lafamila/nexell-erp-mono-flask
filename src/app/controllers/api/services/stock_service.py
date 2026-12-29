@@ -1,6 +1,8 @@
 from flask import session, jsonify, g
 from app.helpers.datatable_helper import dt_query
 from collections import OrderedDict
+from datetime import datetime, timedelta
+from pytz import timezone
 
 def get_stock_dp_datatable_search(params):
     query = """SELECT '1' AS ctmmny_sn
@@ -622,21 +624,38 @@ def get_stock_report(params):
 
 def get_built_month(params):
     params['stdyy'] = params['s_ddt_man'].split("-")[0]
+    params['last'] = int(params['stdyy']) - 1
     query = """SELECT stdyy
-                    , stdmm
-                    , cnt_new
-                    , cnt_out_all
-                    , cnt_in_1
-                    , cnt_not_in_1
-                    , cnt_remain_1
-                    , cnt_in_2
-                    , cnt_not_in_2
-                    , cnt_remain_2
+                    , IF(stdyy=%(last)s, 0, stdmm) AS stdmm
+                    , IFNULL(cnt_new, 0) AS cnt_new
+                    , IFNULL(cnt_out_all, 0) AS cnt_out_all
+                    , IFNULL(cnt_in_1, 0) AS cnt_in_1
+                    , IFNULL(cnt_not_in_1, 0) AS cnt_not_in_1
+                    , IFNULL(cnt_remain_1, 0) AS cnt_remain_1
+                    , IFNULL(cnt_in_2, 0) AS cnt_in_2
+                    , IFNULL(cnt_not_in_2, 0) AS cnt_not_in_2
+                    , IFNULL(cnt_remain_2, 0) AS cnt_remain_2
                     FROM bnd_table
-                    WHERE stdyy=%(stdyy)s
+                    WHERE stdyy=%(stdyy)s OR (stdyy=%(last)s AND stdmm=12)
                     ORDER BY stdmm ASC"""
     g.curs.execute(query, params)
     result = g.curs.fetchall()
+    today = datetime.now(timezone('Asia/Seoul')).date()
+    target_date = today.replace(day=1) - timedelta(days=1)
+    selected_year = int(params['stdyy'])
+    target_month = None
+    if target_date.year == selected_year:
+        target_month = target_date.month
+    elif target_date.year == selected_year - 1 and target_date.month == 12:
+        target_month = 0
+    if target_month is not None and all(int(row['stdmm']) != target_month for row in result):
+        result.append({
+            "stdyy": target_date.year, "stdmm": target_month,
+            "cnt_new": 0, "cnt_out_all": 0,
+            "cnt_in_1": 0, "cnt_not_in_1": 0, "cnt_remain_1": 0,
+            "cnt_in_2": 0, "cnt_not_in_2": 0, "cnt_remain_2": 0,
+        })
+        result.sort(key=lambda row: int(row['stdmm']))
     return result
 def get_built_month_sales(params):
     params['stdyy'] = params['s_ddt_man'].split("-")[0]
@@ -666,7 +685,7 @@ def get_stock_month(params):
                     , IF(stdyy=%(last)s, 0, stdmm) AS stdmm """
 
     for i in range(1, 8):
-        query += " , cnt{} ".format(i)
+        query += " , IFNULL(cnt{0}, 0) AS cnt{0} ".format(i)
 
     query +=    """ FROM bnd_stock_table
                     WHERE (stdyy=%(stdyy)s OR (stdyy=%(last)s AND stdmm=12))
@@ -675,7 +694,28 @@ def get_stock_month(params):
     query +=    """ ORDER BY stdmm ASC"""
     g.curs.execute(query, params)
     result = g.curs.fetchall()
+    today = datetime.now(timezone('Asia/Seoul')).date()
+    target_date = today.replace(day=1) - timedelta(days=1)
+    selected_year = int(params['stdyy'])
+    target_month = None
+    if target_date.year == selected_year:
+        target_month = target_date.month
+    elif target_date.year == selected_year - 1 and target_date.month == 12:
+        target_month = 0
+    if target_month is not None and all(int(row['stdmm']) != target_month for row in result):
+        target = {"stdyy": target_date.year, "stdmm": target_month}
+        target.update({"cnt{}".format(i): 0 for i in range(1, 8)})
+        result.append(target)
+        result.sort(key=lambda row: int(row['stdmm']))
     return result
+
+
+def update_stock_month(params):
+    column = params["column"]
+    query = """INSERT INTO bnd_stock_table(stdyy, stdmm, invn_type, {0})
+               VALUES (%(stdyy)s, %(stdmm)s, %(invn_type)s, %(value)s)
+               ON DUPLICATE KEY UPDATE {0}=VALUES({0})""".format(column)
+    g.curs.execute(query, params)
 
 def delete_stock_log(params):
     query = """SELECT log_sn, cnnc_sn FROM stock_log WHERE stock_sn=%(s_stock_sn)s ORDER BY log_sn DESC"""

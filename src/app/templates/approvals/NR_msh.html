@@ -250,7 +250,9 @@
                 <select class="form-control select2" name="bcnc_sn[]" style="width:100%!important;">
                     <option value=""></option>
                     {% for code in bcnc_list %}
+                    {% if not init or code.value|int in [74, 79, 100] %}
                     <option value="{{code.value}}">{{code.value}}.{{code.label}}</option>
+                    {% endif %}
                     {% endfor %}
                 </select>
             </td>
@@ -389,7 +391,9 @@
                                 $(pTag).parent().html(`<select class="form-control select2" name="bcnc_sn[]" style="width:100%!important;">
                                                         <option value=""></option>
                                                         {% for code in bcnc_list %}
+                                                        {% if not init or code.value|int in [74, 79, 100] %}
                                                         <option value="{{code.value}}">{{code.value}}.{{code.label}}</option>
+                                                        {% endif %}
                                                         {% endfor %}
                                                     </select>`);
                             }
@@ -560,7 +564,9 @@
                         $(pTag).parent().html(`<select class="form-control select2" name="bcnc_sn[]" style="width:100%!important;" ${disabled}">
                                                 <option value=""></option>
                                                 {% for code in bcnc_list %}
+                                                {% if not init or code.value|int in [74, 79, 100] %}
                                                 <option value="{{code.value}}">{{code.value}}.{{code.label}}</option>
+                                                {% endif %}
                                                 {% endfor %}
                                             </select>`);
                     }
@@ -700,7 +706,9 @@
                                 $(pTag).parent().html(`<select class="form-control select2" name="bcnc_sn[]" style="width:100%!important;">
                                                         <option value=""></option>
                                                         {% for code in bcnc_list %}
+                                                        {% if not init or code.value|int in [74, 79, 100] %}
                                                         <option value="{{code.value}}">{{code.value}}.{{code.label}}</option>
+                                                        {% endif %}
                                                         {% endfor %}
                                                     </select>`);
                             }

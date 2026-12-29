@@ -1032,7 +1032,10 @@ $(function() {
     </div><!--modal-dialog-->
 </div><!--modal-->
 
+{% include 'monthly_edit_script.html' %}
 <script>
+var canEditBuiltMonth = {{ 'true' if session['member']['auth_cd']|int == 1 or session['member']['member_sn']|int == 26 else 'false' }};
+
 getBuiltInMonth = function(s_ddt_man)
 {
 	var params = '';
@@ -1047,31 +1050,23 @@ getBuiltInMonth = function(s_ddt_man)
 		processData: false,
 		success: function(pResult) {
 			if (pResult.status) {
-				var html = `<tr>
-								<td class="text-center colorG">${s_ddt_man.split("-")[0]}</td>
-								<td class="text-center colorG" style="border-right:2px solid #555!important;">전월</td>
-								<td class="text-center"></td>
-								<td class="text-center" style="border-right:2px solid #555!important;"></td>
-								<td class="text-center"></td>
-								<td class="text-center"></td>
-								<td class="text-center" style="border-right:2px solid #555!important;"></td>
-								<td class="text-center"></td>
-								<td class="text-center"></td>
-								<td class="text-center"></td>
-							</tr>`;
-				$.each(pResult.data, function(pIndex, pValue){
-					html += `<tr>
-								<td class="text-center colorG">${pValue.stdyy}</td>
-								<td class="text-center colorG" style="border-right:2px solid #555!important;">${pValue.stdmm}</td>
-								<td class="text-center">${pValue.cnt_new.toFormat('NUMBER')}</td>
-								<td class="text-center" style="border-right:2px solid #555!important;">${pValue.cnt_out_all.toFormat('NUMBER')}</td>
-								<td class="text-center">${pValue.cnt_in_1.toFormat('NUMBER')}</td>
-								<td class="text-center">${pValue.cnt_not_in_1.toFormat('NUMBER')}</td>
-								<td class="text-right" style="border-right:2px solid #555!important;">${pValue.cnt_remain_1.toFormat('NUMBER')}</td>
-								<td class="text-center">${pValue.cnt_in_2.toFormat('NUMBER')}</td>
-								<td class="text-center">${pValue.cnt_not_in_2.toFormat('NUMBER')}</td>
-								<td class="text-right">${pValue.cnt_remain_2.toFormat('NUMBER')}</td>
-							</tr>`;
+					var html = '';
+					$.each(pResult.data, function(pIndex, pValue){
+						var editable = canEditBuiltMonth && NexellMonthlyEdit.isEditableMonth(pValue.stdyy, pValue.stdmm);
+						var editClass = editable ? " bnd-monthly-editable" : "";
+						var monthLabel = parseInt(pValue.stdmm) === 0 ? "전월" : pValue.stdmm;
+						html += `<tr data-year="${pValue.stdyy}" data-month="${pValue.stdmm}">
+									<td class="text-center colorG">${pValue.stdyy}</td>
+									<td class="text-center colorG" style="border-right:2px solid #555!important;">${monthLabel}</td>
+									<td class="text-center${editClass}" data-column="cnt_new">${pValue.cnt_new.toFormat('NUMBER')}</td>
+									<td class="text-center${editClass}" data-column="cnt_out_all" style="border-right:2px solid #555!important;">${pValue.cnt_out_all.toFormat('NUMBER')}</td>
+									<td class="text-center${editClass}" data-column="cnt_in_1">${pValue.cnt_in_1.toFormat('NUMBER')}</td>
+									<td class="text-center${editClass}" data-column="cnt_not_in_1">${pValue.cnt_not_in_1.toFormat('NUMBER')}</td>
+									<td class="text-right${editClass}" data-column="cnt_remain_1" style="border-right:2px solid #555!important;">${pValue.cnt_remain_1.toFormat('NUMBER')}</td>
+									<td class="text-center${editClass}" data-column="cnt_in_2">${pValue.cnt_in_2.toFormat('NUMBER')}</td>
+									<td class="text-center${editClass}" data-column="cnt_not_in_2">${pValue.cnt_not_in_2.toFormat('NUMBER')}</td>
+									<td class="text-right${editClass}" data-column="cnt_remain_2">${pValue.cnt_remain_2.toFormat('NUMBER')}</td>
+								</tr>`;
 				});
 				$("#rptTable1").find("tbody").html(html);
 				$("#rptTable1").find("tbody[role='body']").yRowspan(0);
@@ -1095,8 +1090,28 @@ $(function() {
     /**************************************************************************
      *
      */
-	$('#popReport1').on('change', '#r1_s_ddt_man', function(pEvent) {
-		getBuiltInMonth($(this).val());
+		$('#popReport1').on('change', '#r1_s_ddt_man', function(pEvent) {
+			getBuiltInMonth($(this).val());
+		});
+
+	$(document).on("dblclick", "#rptTable1 td.bnd-monthly-editable", function(){
+		var cell = $(this);
+		var value = NexellMonthlyEdit.promptNumber(cell.text());
+		if(value === null){
+			return;
+		}
+		$.ajax({
+			url: '/api/bnd/ajax_update_built_month',
+			type: 'POST',
+			contentType: 'application/json; charset=utf-8',
+			data: JSON.stringify({column: cell.data('column'), value: value}),
+			success: function(){
+				getBuiltInMonth($('#popReport1 #r1_s_ddt_man').val());
+			},
+			error: function(xhr){
+				alert(NexellMonthlyEdit.errorMessage(xhr));
+			}
+		});
 	});
 
     /**************************************************************************

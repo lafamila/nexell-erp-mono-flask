@@ -325,8 +325,9 @@
             </td>
             <td class="text-right" name="now_est_total"></td>
             <td class="hasinput">
-                <input type="text" class="form-control text-right" data-type="number" name="now_logi_1"/>
+                <input type="hidden" class="form-control text-right" data-type="number" name="now_logi_1"/>
                 <input type="hidden" class="form-control text-right" data-type="number" name="now_logi_2"/>
+                <input type="text" class="form-control text-right" data-type="number" name="now_logi_mid_tot"/>
             </td>
             <td class="hasinput">
                 <input type="text" class="form-control text-right" data-type="number" name="now_indirect"/>
@@ -438,6 +439,10 @@
       var dNum = d.getTime();
       if(!dNum && dNum !== 0) return false; // NaN value, Invalid date
       return (new Date(d.getTime()-(new Date()).getTimezoneOffset())).toISOString().slice(0,10) === dateString;
+    }
+    function getPreviousCompletedMonth(){
+        var today = new Date();
+        return new Date(Date.UTC(today.getFullYear(), today.getMonth() - 1, 1));
     }
     get_completed = function(cntrct_sn){
         $.ajax({
@@ -652,10 +657,7 @@
                             $.each(pV.taxbilList, function(pIndex, pValue){
                                 // sum_total += pValue.total == '' ? parseInt(pValue.splpc_am)+(pValue.vat == '' ? 0 : parseInt(pValue.vat)) : parseInt(pValue.total);
                                 var pblicte_de = pValue.pblicte_de;
-                                var now = (new Date((new Date()).getTime() - (new Date()).getTimezoneOffset())).toISOString().split("T")[0];
-                                var previous = new Date(now);
-                                previous.setDate(1);
-                                previous.setMonth(previous.getMonth() - 1);
+                                var previous = getPreviousCompletedMonth();
                                 var target_de = new Date(pblicte_de);
                                 target_de.setDate(1);
                                 // if(target_de.getTime() < previous.getTime()){
@@ -725,10 +727,7 @@
                         var completed_est_3 = 0;
                         $.each(pData.dailyList.taxbilList, function(pI, pT){
                             var pblicte_de = pT.pblicte_de;
-                            var now = (new Date((new Date()).getTime() - (new Date()).getTimezoneOffset())).toISOString().split("T")[0];
-                            var previous = new Date(now);
-                            previous.setDate(1);
-                            previous.setMonth(previous.getMonth() - 1);
+                            var previous = getPreviousCompletedMonth();
                             var target_de = new Date(pblicte_de);
                             target_de.setDate(1);
                             if(target_de.getTime() < previous.getTime()){
@@ -739,10 +738,7 @@
                             if(pOut.outsrc_fo_sn == parseInt(outsrc_fo_sn)){
                                 $.each(pOut.taxbilList, function(pI, pT){
                                     var pblicte_de = pT.pblicte_de;
-                                    var now = (new Date((new Date()).getTime() - (new Date()).getTimezoneOffset())).toISOString().split("T")[0];
-                                    var previous = new Date(now);
-                                    previous.setDate(1);
-                                    previous.setMonth(previous.getMonth() - 1);
+                                    var previous = getPreviousCompletedMonth();
                                     var target_de = new Date(pblicte_de);
                                     target_de.setDate(1);
                                     if(target_de.getTime() < previous.getTime()){
@@ -765,10 +761,7 @@
                             $.each(pV.taxbilList, function(pIndex, pValue){
                                 // sum_total += pValue.total == '' ? parseInt(pValue.splpc_am)+(pValue.vat == '' ? 0 : parseInt(pValue.vat)) : parseInt(pValue.total);
                                 var pblicte_de = pValue.pblicte_de;
-                                var now = (new Date((new Date()).getTime() - (new Date()).getTimezoneOffset())).toISOString().split("T")[0];
-                                var previous = new Date(now);
-                                previous.setDate(1);
-                                previous.setMonth(previous.getMonth() - 1);
+                                var previous = getPreviousCompletedMonth();
                                 var target_de = new Date(pblicte_de);
                                 target_de.setDate(1);
                                 if(target_de.getTime() < previous.getTime()){
@@ -792,55 +785,10 @@
 
                         var completed_logi_1 = 0, now_logi_1 = 0;
                         var completed_logi_2 = 0, now_logi_2 = 0;
-                        console.log(pData.s1AccountList);
-                        $.each(pData.s1AccountList, function(pI, pV){
-                            var sum = parseInt(pV.p_total);
-                            var pblicte_de = pV.s_dlivy_de;
-                            var now = (new Date((new Date()).getTime() - (new Date()).getTimezoneOffset())).toISOString().split("T")[0];
-                            var previous = new Date(now);
-                            previous.setDate(1);
-                            previous.setMonth(previous.getMonth() - 1);
-                            var target_de = new Date(pblicte_de);
-                            target_de.setDate(1);
-                            if(target_de.getTime() < previous.getTime()){
-                                console.log("s1", pblicte_de, sum);
-                                completed_logi_1 += parseInt(sum);
-                                // all_sum_total += parseInt(sum);
-
-                            }
-                            else if(target_de.getTime() == previous.getTime()){
-                                now_logi_1 += parseInt(sum);
-                                // all_sum_total += parseInt(sum);
-                            }
-                        });
-                        $.each(pData.s2AccountList, function(pI, pV){
+                        $.each(pData.s3AccountList, function(pI, pV){
                             var sum = parseInt(pV.p_total);
                             var pblicte_de = pV.dlivy_de;
-                            var now = (new Date((new Date()).getTime() - (new Date()).getTimezoneOffset())).toISOString().split("T")[0];
-                            var previous = new Date(now);
-                            previous.setDate(1);
-                            previous.setMonth(previous.getMonth() - 1);
-                            var target_de = new Date(pblicte_de);
-                            target_de.setDate(1);
-                            if(target_de.getTime() < previous.getTime()){
-                                console.log("s2", pblicte_de, sum);
-                                completed_logi_1 += parseInt(sum);
-                                // all_sum_total += parseInt(sum);
-
-                            }
-                            else if(target_de.getTime() == previous.getTime()){
-                                now_logi_1 += parseInt(sum);
-                                // all_sum_total += parseInt(sum);
-                            }
-                        });
-
-                        $.each(pData.s3AccountList, function(pI, pV){
-                            var sum = parseInt(pV.s_total);
-                            var pblicte_de = pV.p_de;
-                            var now = (new Date((new Date()).getTime() - (new Date()).getTimezoneOffset())).toISOString().split("T")[0];
-                            var previous = new Date(now);
-                            previous.setDate(1);
-                            previous.setMonth(previous.getMonth() - 1);
+                            var previous = getPreviousCompletedMonth();
                             var target_de = new Date(pblicte_de);
                             target_de.setDate(1);
                             if(target_de.getTime() < previous.getTime()){
@@ -858,10 +806,7 @@
                         $.each(pData.s4AccountList, function(pI, pV){
                             var sum = parseInt(pV.p_total);
                             var pblicte_de = pV.dlivy_de;
-                            var now = (new Date((new Date()).getTime() - (new Date()).getTimezoneOffset())).toISOString().split("T")[0];
-                            var previous = new Date(now);
-                            previous.setDate(1);
-                            previous.setMonth(previous.getMonth() - 1);
+                            var previous = getPreviousCompletedMonth();
                             var target_de = new Date(pblicte_de);
                             target_de.setDate(1);
                             if(target_de.getTime() < previous.getTime()) {
@@ -877,10 +822,11 @@
                         console.log(all_sum_total);
                         $(document).find("[name='completed_logi_1']").val(completed_logi_1.toFormat('NUMBER'));
                         $(document).find("[name='completed_logi_2']").val(completed_logi_2.toFormat('NUMBER'));
-                        $(document).find("[name='completed_logi_mid_tot']").val((completed_logi_2).toFormat('NUMBER'));
+                        $(document).find("[name='completed_logi_mid_tot']").val((completed_logi_1 + completed_logi_2).toFormat('NUMBER'));
                         {% if init %}
                         $(document).find("[name='now_logi_1']").val(now_logi_1.toFormat('NUMBER'));
                         $(document).find("[name='now_logi_2']").val(now_logi_2.toFormat('NUMBER'));
+                        $(document).find("[name='now_logi_mid_tot']").val((now_logi_1 + now_logi_2).toFormat('NUMBER'));
                         $(document).find("[name='all_sum_total']").val(all_sum_total.toFormat('NUMBER'));
                         {% endif %}
                         $(document).find("tbody[role='logi']").trigger("change");
@@ -951,9 +897,9 @@
         $(this).find(`[name="completed_est_total"]`).html(completed_est_total.toFormat('NUMBER'));
         var completed_logi_1 = getValue($(this).find(`[name="completed_logi_1"]`), false);
         var completed_logi_2 = getValue($(this).find(`[name="completed_logi_2"]`), false);
+        var completed_logi_mid_tot = getValue($(this).find(`[name="completed_logi_mid_tot"]`), false);
         var completed_indirect = getValue($(this).find(`[name="completed_indirect"]`), false);
-        // var completed_logi_total = completed_logi_1 + completed_logi_2 + completed_indirect;
-        var completed_logi_total = completed_logi_2 + completed_indirect;
+        var completed_logi_total = completed_logi_mid_tot + completed_indirect;
         $(this).find(`[name="completed_logi_total"]`).html(completed_logi_total.toFormat('NUMBER'));
 
         var completed_total = completed_est_total + completed_logi_total;
@@ -968,8 +914,15 @@
         $(this).find(`[name="now_est_total"]`).html(now_est_total.toFormat('NUMBER'));
         var now_logi_1 = getValue($(this).find(`[name="now_logi_1"]`), false);
         var now_logi_2 = getValue($(this).find(`[name="now_logi_2"]`), false);
+        var now_logi_mid_tag = $(this).find(`[name="now_logi_mid_tot"]`);
+        {% if not init %}
+        if(now_logi_mid_tag.val() == ''){
+            now_logi_mid_tag.val(now_logi_2.toFormat('NUMBER'));
+        }
+        {% endif %}
+        var now_logi_mid_tot = getValue(now_logi_mid_tag, false);
         var now_indirect = getValue($(this).find(`[name="now_indirect"]`), false);
-        var now_logi_total = now_logi_1 + now_logi_2 + now_indirect;
+        var now_logi_total = now_logi_mid_tot + now_indirect;
         $(this).find(`[name="now_logi_total"]`).html(now_logi_total.toFormat('NUMBER'));
         var now_total = now_est_total + now_logi_total;
         $(this).find(`[name="now_total"]`).html(now_total.toFormat('NUMBER'));
@@ -984,12 +937,11 @@
         $(this).find(`[name="total_completed_est_3"]`).html(total_completed_est_3.toFormat('NUMBER'));
         var total_completed_est_total = total_completed_est_1 + total_completed_est_2 + total_completed_est_3;
         $(this).find(`[name="total_completed_est_total"]`).html(total_completed_est_total.toFormat('NUMBER'));
-        var total_completed_logi_1 = completed_logi_1 + now_logi_1;
-        var total_completed_logi_2 = completed_logi_2 + now_logi_2;
+        var total_completed_logi_1 = completed_logi_mid_tot + now_logi_mid_tot;
         var total_indirect = completed_indirect + now_indirect;
-        $(this).find(`[name="total_completed_logi_1"]`).html((total_completed_logi_1 + total_completed_logi_2).toFormat('NUMBER'));
+        $(this).find(`[name="total_completed_logi_1"]`).html(total_completed_logi_1.toFormat('NUMBER'));
         {#$(this).find(`[name="total_completed_logi_2"]`).html(total_completed_logi_2.toFormat('NUMBER'));#}
-        var total_completed_logi_total = total_completed_logi_1 + total_completed_logi_2 + total_indirect;
+        var total_completed_logi_total = total_completed_logi_1 + total_indirect;
         $(this).find(`[name="total_indirect"]`).html(total_indirect.toFormat('NUMBER'));
         $(this).find(`[name="total_completed_logi_total"]`).html(total_completed_logi_total.toFormat('NUMBER'));
         var total_completed_total = total_completed_est_total + total_completed_logi_total;

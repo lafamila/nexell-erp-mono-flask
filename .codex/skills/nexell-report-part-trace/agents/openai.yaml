@@ -1,0 +1,7 @@
+interface:
+  display_name: "Nexell Report Part Trace"
+  short_description: "Trace report sections to DB/API"
+  default_prompt: "Use $nexell-report-part-trace to trace which API and DB query feed a Nexell report section."
+
+policy:
+  allow_implicit_invocation: true

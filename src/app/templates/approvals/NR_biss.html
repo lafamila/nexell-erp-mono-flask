@@ -448,17 +448,23 @@
                                 if([116].includes(pV.outsrc_fo_sn)){
                                     indirect_sum_total += sum_total;
                                 }
+                                else if([146].includes(pV.outsrc_fo_sn)){
+                                    // 일용직은 dailyList에서 한 번만 합산한다.
+                                }
                                 else{
                                     all_sum_total += sum_total;
 
                                 }
                             });
-                            // $.each(pData.dailyList.rcppayList, function(pIndex, pValue) {
-                            //     all_sum_total += parseInt(pValue.amount);
-                            // });
-                            {#$.each(pData.dailyList.taxbilList, function(pIndex, pValue) {#}
-                            {#    all_sum_total += pValue.total == '' ? parseInt(pValue.splpc_am)+(pValue.vat == '' ? 0 : parseInt(pValue.vat)) : parseInt(pValue.total);#}
-                            {#});#}
+                            $.each(pData.dailyList.taxbilList, function(pIndex, pValue) {
+                                var dailyTotal = parseInt(pValue.total);
+                                if(isNaN(dailyTotal)){
+                                    var supplyAmount = parseInt(pValue.splpc_am); if(isNaN(supplyAmount)) supplyAmount = 0;
+                                    var vat = parseInt(pValue.vat); if(isNaN(vat)) vat = 0;
+                                    dailyTotal = supplyAmount + vat;
+                                }
+                                all_sum_total += dailyTotal;
+                            });
 
 
 

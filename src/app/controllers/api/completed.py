@@ -100,14 +100,22 @@ def completed_ajax_get_completed_report_data_new():
     params["purpose"] = "data"
     params["s_pxcond_mt"] = "-".join(s_pxcond_dtm.split("-")[:2])
     completedList = cp.get_completed_reportNR_new(params)
+    pending_overlays = cp.get_pending_completed_overlays(params["s_pxcond_mt"])
     data = OrderedDict()
     for c in completedList:
         execut_code = c['cntrct_execut_code']
         if execut_code not in ("C", "E"):
             continue
-        key = (c["bsn_dept_nm"], c["cntrct_bcnc_nm"], c["spt_nm"], c["spt_chrg_nm"], c['cntrct_sn'])
+        key = (c["spt_dept_nm"], c["cntrct_bcnc_nm"], c["spt_nm"], c["spt_chrg_nm"], c['cntrct_sn'])
         if key not in data:
-            data[key] = {"C" : [0, 0, 0], "E" : [0, 0, 0, 0], "rate" : None, "rm" : ""}
+            data[key] = {
+                "C": [0, 0, 0],
+                "E": [0, 0, 0, 0],
+                "rate": None,
+                "rm": "",
+                "latest_c_cntrct_amount": int(c["latest_c_cntrct_amount"]),
+                "latest_e_cntrct_amount": int(c["latest_e_cntrct_amount"]),
+            }
 
         cntrct_amount = int(c["cntrct_amount"]) if c["cntrct_amount"] != '' else 0
         complete_amount = int(c["complete_amount"]) if c["complete_amount"] != '' else 0
@@ -128,14 +136,14 @@ def completed_ajax_get_completed_report_data_new():
             data[key]["rm"] = c["rm"]
     result = list()
     for key in data:
-        bsn_dept_nm, cntrct_bcnc_nm, spt_nm, spt_chrg_nm, cntrct_sn = key
+        spt_dept_nm, cntrct_bcnc_nm, spt_nm, spt_chrg_nm, cntrct_sn = key
         indirect = cp.get_indirect_data({"cntrct_sn" : cntrct_sn})
 
-        row = {"bsn_dept_nm" : bsn_dept_nm, "cntrct_bcnc_nm" : cntrct_bcnc_nm, "spt_nm" : spt_nm, "spt_chrg_nm" : spt_chrg_nm, "cntrct_sn" : cntrct_sn}
-        row['c_cntrct_amount'] = data[key]['C'][0]
+        row = {"bsn_dept_nm" : spt_dept_nm, "cntrct_bcnc_nm" : cntrct_bcnc_nm, "spt_nm" : spt_nm, "spt_chrg_nm" : spt_chrg_nm, "cntrct_sn" : cntrct_sn}
+        row['c_cntrct_amount'] = data[key]['latest_c_cntrct_amount']
         row['c_completed_amount'] = data[key]['C'][1]
         row['c_now_amount'] = data[key]['C'][2]
-        row['e_cntrct_amount'] = data[key]['E'][0]
+        row['e_cntrct_amount'] = data[key]['latest_e_cntrct_amount']
         # row['e_completed_amount'] = data[key]['E'][1] + before_indirect
         # row['e_now_amount1'] = data[key]['E'][2] + now_indirect
         row['e_completed_amount'] = data[key]['E'][1]
@@ -143,6 +151,11 @@ def completed_ajax_get_completed_report_data_new():
         # row['e_now_amount1'] = data[key]['E'][2]
         # row['e_now_amount2'] = (data[key]['E'][2] + data[key]['E'][3]) - cp.get_s1(cntrct_sn, params["s_pxcond_mt"])
         row['e_now_amount2'] = cp.get_s2(cntrct_sn, params["s_pxcond_mt"])
+        pending = pending_overlays.get(int(cntrct_sn))
+        ledger_by_bcnc = cp.get_s2_by_bcnc(cntrct_sn, params["s_pxcond_mt"]) if pending is not None else None
+        row['e_now_amount1'], row['e_now_amount2'] = cp.apply_pending_completed_overlay(
+            row['e_now_amount1'], row['e_now_amount2'], pending, ledger_by_bcnc
+        )
         row['rate'] = cp.get_s(cntrct_sn) * 100.0 / row['c_cntrct_amount'] if row['c_cntrct_amount'] != 0 else 0.0
         row['rm'] = data[key]['rm']
         row['va'] = indirect["va_total"]
@@ -242,4 +255,3 @@ def ajax_update_completed():
     except Exception as e:
         print(e)
         return make_response(str(e), 500)
-

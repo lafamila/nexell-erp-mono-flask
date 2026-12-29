@@ -12,7 +12,6 @@
     }
 </style>
 
-<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.14.3/xlsx.full.min.js"></script>
 <link rel="stylesheet" type="text/css" href="/static/nexell/css/smartadmin-nexell-report.css">
 <style>
     .input-available{
@@ -199,14 +198,14 @@
                 var before_class = 1;
                 $.each(pResult, function(pIndex, pValue){
                     var divider = 1000;
-                    var c_cntrct_amount = Math.round(pValue.c_cntrct_amount/divider);
+                    var c_cntrct_amount = Math.floor(pValue.c_cntrct_amount/divider);
                     var c_completed_amount = Math.round(pValue.c_completed_amount/divider);
                     var c_now_amount = Math.round(pValue.c_now_amount/divider);
                     var c_total = c_completed_amount + c_now_amount;
                     var c_rate1 = c_completed_amount*100.0/c_cntrct_amount;
                     var c_rate2 = c_now_amount*100.0/c_cntrct_amount;
                     var c_rate3 = c_total*100.0/c_cntrct_amount;
-                    var e_cntrct_amount = Math.round(pValue.e_cntrct_amount/divider);
+                    var e_cntrct_amount = Math.floor(pValue.e_cntrct_amount/divider);
                     var e_completed_amount = Math.round(pValue.e_completed_amount/divider);
                     var e_now_amount1 = Math.round(pValue.e_now_amount1/divider);
                     var e_now_amount2 = Math.round(pValue.e_now_amount2/divider);
@@ -316,26 +315,253 @@
 		/**************************************************************************
 		 * 인쇄 버튼 클릭 처리
 		 */
-        var excelHandler = {
-            getExcelFileName : function(){
-                return '기성현황집계표.xlsx';	//파일명
-            },
-            getSheetName : function(){
-                return 'Sheet1';	//시트명
-            },
-            getExcelData : function(){
-                return document.getElementById('rptParnterStatus1'); 	//TABLE id
-            },
-            getWorksheet : function(){
-                return XLSX.utils.table_to_sheet(this.getExcelData());
-            }
+        var excelColumnWidths = [
+            60, 120, 190, 75,
+            90, 90, 90, 90,
+            90, 90, 90, 90, 90, 90,
+            65, 90, 190
+        ];
+
+        function escapeExcelXml(value) {
+            return String(value)
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;')
+                .replace(/'/g, '&apos;');
         }
 
-        function s2ab(s) {
-          var buf = new ArrayBuffer(s.length); //convert s to arrayBuffer
-          var view = new Uint8Array(buf);  //create uint8array as viewer
-          for (var i=0; i<s.length; i++) view[i] = s.charCodeAt(i) & 0xFF; //convert to octet
-          return buf;
+        function excelCssColor(color) {
+            if (!color || color === 'transparent' || color === 'rgba(0, 0, 0, 0)') {
+                return null;
+            }
+
+            var values = color.match(/\d+(?:\.\d+)?/g);
+            if (!values || values.length < 3) {
+                return null;
+            }
+
+            return '#' + values.slice(0, 3).map(function(value) {
+                return Math.round(parseFloat(value)).toString(16).padStart(2, '0');
+            }).join('').toUpperCase();
+        }
+
+        function excelValue(text) {
+            var value = text.trim();
+            if (value === '') {
+                return {value: '', type: 'String', numberFormat: null};
+            }
+
+            if (/^[+-]?[\d,]+(?:\.\d+)?%$/.test(value)) {
+                return {
+                    value: parseFloat(value.replace(/,/g, '').replace('%', '')) / 100,
+                    type: 'Number',
+                    numberFormat: '0.0%'
+                };
+            }
+
+            if (/^[+-]?[\d,]+(?:\.\d+)?$/.test(value)) {
+                return {
+                    value: parseFloat(value.replace(/,/g, '')),
+                    type: 'Number',
+                    numberFormat: '#,##0;[Red]-#,##0'
+                };
+            }
+
+            return {value: value, type: 'String', numberFormat: null};
+        }
+
+        function createExcelStyleRegistry() {
+            var styles = [];
+            var styleIds = {};
+
+            return {
+                add: function(style) {
+                    var key = JSON.stringify(style);
+                    if (!styleIds[key]) {
+                        var styleId = 's' + (styles.length + 1);
+                        styleIds[key] = styleId;
+                        styles.push({id: styleId, value: style});
+                    }
+                    return styleIds[key];
+                },
+                toXml: function() {
+                    var borderXml = '<Borders>' +
+                        '<Border ss:Position="Bottom" ss:LineStyle="Continuous" ss:Weight="1" ss:Color="#555555"/>' +
+                        '<Border ss:Position="Left" ss:LineStyle="Continuous" ss:Weight="1" ss:Color="#555555"/>' +
+                        '<Border ss:Position="Right" ss:LineStyle="Continuous" ss:Weight="1" ss:Color="#555555"/>' +
+                        '<Border ss:Position="Top" ss:LineStyle="Continuous" ss:Weight="1" ss:Color="#555555"/>' +
+                        '</Borders>';
+
+                    return '<Styles>' +
+                        '<Style ss:ID="Default" ss:Name="Normal">' +
+                            '<Alignment ss:Vertical="Center"/>' +
+                            '<Font ss:FontName="맑은 고딕" x:CharSet="129" ss:Size="10"/>' +
+                        '</Style>' +
+                        styles.map(function(entry) {
+                            var style = entry.value;
+                            var xml = '<Style ss:ID="' + entry.id + '">';
+                            xml += '<Alignment ss:Horizontal="' + style.horizontal + '" ss:Vertical="Center" ss:WrapText="1"/>';
+                            xml += borderXml;
+                            xml += '<Font ss:FontName="맑은 고딕" x:CharSet="129" ss:Size="' + style.fontSize + '"' +
+                                (style.bold ? ' ss:Bold="1"' : '') +
+                                ' ss:Color="' + style.foreground + '"/>';
+                            if (style.background) {
+                                xml += '<Interior ss:Color="' + style.background + '" ss:Pattern="Solid"/>';
+                            }
+                            if (style.numberFormat) {
+                                xml += '<NumberFormat ss:Format="' + escapeExcelXml(style.numberFormat) + '"/>';
+                            }
+                            xml += '</Style>';
+                            return xml;
+                        }).join('') +
+                        '</Styles>';
+                }
+            };
+        }
+
+        function collectExcelTable(table, styleRegistry) {
+            var occupied = {};
+            var rows = [];
+            var sourceRows = Array.prototype.filter.call(table.querySelectorAll('tr'), function(row) {
+                return row.closest('table') === table && window.getComputedStyle(row).display !== 'none';
+            });
+
+            sourceRows.forEach(function(sourceRow, rowIndex) {
+                var columnNumber = 1;
+                var isSubtotal = /_total$/.test(sourceRow.getAttribute('data-dept') || '');
+                var cells = [];
+                var sourceCells = Array.prototype.filter.call(sourceRow.children, function(sourceCell) {
+                    return (sourceCell.tagName === 'TD' || sourceCell.tagName === 'TH') &&
+                        window.getComputedStyle(sourceCell).display !== 'none';
+                });
+
+                sourceCells.forEach(function(sourceCell) {
+                    while (occupied[rowIndex + ':' + columnNumber]) {
+                        columnNumber++;
+                    }
+
+                    var rowspan = parseInt(sourceCell.getAttribute('rowspan'), 10) || 1;
+                    var colspan = parseInt(sourceCell.getAttribute('colspan'), 10) || 1;
+                    var computed = window.getComputedStyle(sourceCell);
+                    var parsed = excelValue((sourceCell.innerText || sourceCell.textContent || '').replace(/\s+/g, ' ').trim());
+                    var horizontal = computed.textAlign;
+                    if (horizontal !== 'left' && horizontal !== 'right' && horizontal !== 'center') {
+                        horizontal = 'center';
+                    }
+
+                    var styleId = styleRegistry.add({
+                        horizontal: horizontal.charAt(0).toUpperCase() + horizontal.slice(1),
+                        foreground: excelCssColor(computed.color) || '#000000',
+                        background: excelCssColor(computed.backgroundColor),
+                        bold: sourceCell.tagName === 'TH' || isSubtotal,
+                        fontSize: 10,
+                        numberFormat: parsed.numberFormat
+                    });
+
+                    cells.push({
+                        column: columnNumber,
+                        rowspan: rowspan,
+                        colspan: colspan,
+                        styleId: styleId,
+                        value: parsed.value,
+                        type: parsed.type
+                    });
+
+                    for (var targetRow = rowIndex; targetRow < rowIndex + rowspan; targetRow++) {
+                        for (var targetColumn = columnNumber; targetColumn < columnNumber + colspan; targetColumn++) {
+                            occupied[targetRow + ':' + targetColumn] = true;
+                        }
+                    }
+                    columnNumber += colspan;
+                });
+
+                rows.push({height: rowIndex < 3 ? 30 : 21, cells: cells});
+            });
+
+            return rows;
+        }
+
+        function excelRowsXml(rows) {
+            return rows.map(function(row) {
+                var cellsXml = row.cells.map(function(cell) {
+                    var mergeAcross = cell.colspan > 1 ? ' ss:MergeAcross="' + (cell.colspan - 1) + '"' : '';
+                    var mergeDown = cell.rowspan > 1 ? ' ss:MergeDown="' + (cell.rowspan - 1) + '"' : '';
+                    return '<Cell ss:Index="' + cell.column + '" ss:StyleID="' + cell.styleId + '"' +
+                        mergeAcross + mergeDown + '>' +
+                        '<Data ss:Type="' + cell.type + '">' + escapeExcelXml(cell.value) + '</Data>' +
+                        '</Cell>';
+                }).join('');
+                return '<Row ss:AutoFitHeight="0" ss:Height="' + row.height + '">' + cellsXml + '</Row>';
+            }).join('');
+        }
+
+        function downloadCompletedReportExcel() {
+            var table = document.getElementById('rptParnterStatus1');
+            if (!table || !table.querySelector('tbody[role="body"] tr')) {
+                alert('다운로드할 내역이 없습니다.');
+                return;
+            }
+
+            var styleRegistry = createExcelStyleRegistry();
+            var titleStyleId = styleRegistry.add({
+                horizontal: 'Center',
+                foreground: '#FFFFFF',
+                background: '#002060',
+                bold: true,
+                fontSize: 20,
+                numberFormat: null
+            });
+            var rows = collectExcelTable(table, styleRegistry);
+            var title = $('#year').text() + '년 ' + $('#month').text() + '월 기성현황 집계표';
+            var columnsXml = excelColumnWidths.map(function(width) {
+                return '<Column ss:AutoFitWidth="0" ss:Width="' + width + '"/>';
+            }).join('');
+            var tableRowsXml =
+                '<Row ss:AutoFitHeight="0" ss:Height="38">' +
+                    '<Cell ss:StyleID="' + titleStyleId + '" ss:MergeAcross="16">' +
+                        '<Data ss:Type="String">' + escapeExcelXml(title) + '</Data>' +
+                    '</Cell>' +
+                '</Row>' +
+                '<Row ss:AutoFitHeight="0" ss:Height="8"/>' +
+                excelRowsXml(rows);
+            var workbookXml = '<?xml version="1.0" encoding="UTF-8"?>' +
+                '<?mso-application progid="Excel.Sheet"?>' +
+                '<Workbook xmlns="urn:schemas-microsoft-com:office:spreadsheet"' +
+                    ' xmlns:o="urn:schemas-microsoft-com:office:office"' +
+                    ' xmlns:x="urn:schemas-microsoft-com:office:excel"' +
+                    ' xmlns:ss="urn:schemas-microsoft-com:office:spreadsheet"' +
+                    ' xmlns:html="http://www.w3.org/TR/REC-html40">' +
+                    '<DocumentProperties xmlns="urn:schemas-microsoft-com:office:office">' +
+                        '<Author>NEXELL ERP</Author>' +
+                    '</DocumentProperties>' +
+                    styleRegistry.toXml() +
+                    '<Worksheet ss:Name="기성현황집계표">' +
+                        '<Table ss:ExpandedColumnCount="17" ss:ExpandedRowCount="' + (rows.length + 2) + '"' +
+                            ' x:FullColumns="1" x:FullRows="1" ss:DefaultRowHeight="21">' +
+                            columnsXml + tableRowsXml +
+                        '</Table>' +
+                        '<WorksheetOptions xmlns="urn:schemas-microsoft-com:office:excel">' +
+                            '<PageSetup><Layout x:Orientation="Landscape"/>' +
+                                '<PageMargins x:Bottom="0.4" x:Left="0.25" x:Right="0.25" x:Top="0.4"/>' +
+                            '</PageSetup>' +
+                            '<FitToPage/><Print><FitWidth>1</FitWidth></Print>' +
+                            '<FreezePanes/><FrozenNoSplit/><SplitHorizontal>5</SplitHorizontal>' +
+                            '<TopRowBottomPane>5</TopRowBottomPane><ActivePane>2</ActivePane>' +
+                            '<Selected/>' +
+                        '</WorksheetOptions>' +
+                    '</Worksheet>' +
+                '</Workbook>';
+
+            var blob = new Blob(['\ufeff', workbookXml], {type: 'application/vnd.ms-excel;charset=utf-8'});
+            var url = window.URL.createObjectURL(blob);
+            var link = document.createElement('a');
+            link.href = url;
+            link.download = $('#year').text() + '년_' + $('#month').text() + '월_기성현황집계표.xls';
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
+            window.URL.revokeObjectURL(url);
         }
 
 
@@ -348,30 +574,8 @@
 		});
 
         $('#btnDownload').on("click", function(pEvent){
-            $("#rptParnterStatus1").find("td, th").each(function(pIndex, pTag){
-                if($(pTag).css('display') == 'none'){
-                    $(pTag).remove();
-                }
-                else{
-                    $(pTag).find("div").each(function(pIndex, pT){
-                        if($(pT).css('display') == 'none'){
-                            $(pT).remove();
-                        }
-
-                    })
-                }
-            });
-              var wb = XLSX.utils.book_new();
-              var newWorksheet = excelHandler.getWorksheet();
-
-              // step 3. workbook에 새로만든 워크시트에 이름을 주고 붙인다.
-              XLSX.utils.book_append_sheet(wb, newWorksheet, excelHandler.getSheetName());
-
-              // step 4. 엑셀 파일 만들기
-              var wbout = XLSX.write(wb, {bookType:'xlsx',  type: 'binary'});
-
-              // step 5. 엑셀 파일 내보내기
-              saveAs(new Blob([s2ab(wbout)],{type:"application/octet-stream"}), excelHandler.getExcelFileName());
+            pEvent.preventDefault();
+            downloadCompletedReportExcel();
         });
 	});
 

@@ -274,6 +274,33 @@
     </tbody>
 </table>
 
+<table class="table table-bordered table-form small-table" style="width:35%!important;">
+    <colgroup>
+        <col width="120"/>
+        <col width="120"/>
+        <col width="120"/>
+        <col width="120"/>
+    </colgroup>
+    <thead>
+        <tr>
+            <th class="sub-title colorN text-center border_right" colspan="4"><span>파일 업로드</span></th>
+        </tr>
+    </thead>
+    <tbody>
+        <tr role="files_tr_first">
+            <td class="colorSky text-center">계약서</td>
+            <td class="hasinput" colspan="3">
+                <input type="file" id="pdf1" name="pdf1" accept="application/pdf" />
+            </td>
+        </tr>
+    </tbody>
+    <tbody role="files_row" style="display:none;">
+        <tr>
+            <td colspan="4"><input type="hidden" name="pdf_sn1" value=""/></td>
+        </tr>
+    </tbody>
+</table>
+
 <table class="table table-bordered table-form small-table">
     <colgroup>
         <col width="900"/>
@@ -556,6 +583,76 @@
 
     });
     {% if init %}
+    $(document).on("change", "#pdf1", function(){
+        const file = this.files[0];
+        if(!file){
+            return;
+        }
+        $("#my-spinner").show();
+        const params = {
+            "filesize": file.size,
+            "ext": file.name.split(".").pop(),
+            "order": 0
+        };
+        $.ajax({
+            url: "/api/common/get_upload_file_id",
+            method: "POST",
+            data: params,
+            success: function(pResult){
+                upload_contract_chunk(
+                    pResult.file_sn,
+                    pResult.filename,
+                    file,
+                    pResult.filesize,
+                    0,
+                    0
+                );
+            },
+            error: function(){
+                $("#my-spinner").hide();
+                alert("오류가 발생했습니다.");
+            }
+        });
+    });
+
+    function upload_contract_chunk(file_sn, name, file, chunk_size, start, idx){
+        const chunk_end = Math.min(start + chunk_size, file.size);
+        const chunk = file.slice(start, chunk_end);
+        const form = new FormData();
+        const dot = name.lastIndexOf(".");
+        const filename = dot >= 0 ? name.slice(0, dot) : name;
+        const ext = dot >= 0 ? name.slice(dot + 1) : "pdf";
+        form.append("file", chunk, filename + "." + ext + "." + idx);
+
+        const request = new XMLHttpRequest();
+        request.open("POST", "/api/common/chunk_upload", true);
+        request.setRequestHeader(
+            "Content-Range",
+            "bytes " + start + "-" + (chunk_end - 1) + "/" + file.size
+        );
+        request.onload = function(){
+            const pResult = JSON.parse(request.response);
+            if(!pResult.status){
+                $("#my-spinner").hide();
+                alert(pResult.msg);
+                return;
+            }
+            if(chunk_end < file.size){
+                upload_contract_chunk(
+                    file_sn, name, file, chunk_size, chunk_end, idx + 1
+                );
+                return;
+            }
+            $(document).find("[name='pdf_sn1']").val(file_sn);
+            $("#my-spinner").hide();
+        };
+        request.onerror = function(){
+            $("#my-spinner").hide();
+            alert("오류가 발생했습니다.");
+        };
+        request.send(form);
+    }
+
     $(document).on("click", "#addRow", function(){
         cloneRow("construct_tr", 1);
     });
@@ -640,6 +737,26 @@
     $.fn.afterLoadApproval = function(){
         var cntrct_sn = $("#cntrct_sn").find(":selected").val();
         get_cost_bf_bd(cntrct_sn);
+
+        const file_sn = $(document).find("[name='pdf_sn1']").val();
+        if(file_sn){
+            $.ajax({
+                url: "/api/common/get_files_name",
+                method: "POST",
+                data: JSON.stringify({"f_sns": [file_sn]}),
+                dataType: "json",
+                contentType: "application/json; charset=utf-8",
+                processData: false,
+                success: function(pResult){
+                    if(pResult.length === 0){
+                        return;
+                    }
+                    const html = `<tr><td colspan="4"><a target="_blank" href="/static/files/${pResult[0]}">계약서</a></td></tr>`;
+                    $(html).insertAfter($(document).find("tr[role='files_tr_first']"));
+                    $("#pdf1").hide();
+                }
+            });
+        }
 
     }
     {% endif %}

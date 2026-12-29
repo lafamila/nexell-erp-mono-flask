@@ -437,6 +437,7 @@
 
     </tbody>
 </table>
+{% include 'approvals/option_image_upload.html' %}
 
 <script>
     function dateDiff(_date1, _date2) {
@@ -514,8 +515,11 @@
         })
     }
     fnValidate = function(){
-                    var result = true;
-                    return result;
+                    if(window.optionImagePendingUploads > 0){
+                        alert("첨부파일 업로드가 완료될 때까지 기다려주세요.");
+                        return false;
+                    }
+                    return true;
                }
     cloneRow = function(selector, count){
         if(selector == "construct_tr"){
@@ -539,6 +543,14 @@
             $(document).find("tbody[role='construct_expect_row']").trigger("change");
             $(document).find("tbody[role='construct_expect_row']").yRowspan(0);
 
+        }
+        if(selector == "images_tr"){
+            for(let i=0;i<count;i++){
+                var imageRows = $(document).find("tbody[role='images_row'] tr");
+                var imageRow = imageRows.eq(0).clone(true);
+                $(imageRow).find("input[name='f_sn[]']").val("");
+                $(document).find("tbody[role='images_row']").append($(imageRow));
+            }
         }
     }
 
@@ -752,7 +764,7 @@
     });
     {% else %}
     $.fn.afterLoadApproval = function(){
-
+        loadOptionApprovalImages();
     }
     {% endif %}
 

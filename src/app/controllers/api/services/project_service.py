@@ -1169,6 +1169,7 @@ def get_c_cost_list(params):
 				, c.dspy_se_code
 				, (SELECT code_nm FROM code WHERE ctmmny_sn=1 AND parnts_code='DSPY_SE_CODE' AND code=c.dspy_se_code) AS dspy_se_nm
 				, c.dspy_de
+				, c.cost_date
 				, c.regist_dtm
 				, c.register_id
 				, c.update_dtm
@@ -1337,8 +1338,27 @@ def get_e5_cost_list(params):
 
 
 def get_rcppay_report_RD_list(params):
-    bcnc_sns = [101, 1084]
-    result = [dict(), dict()]
+    g.curs.execute(
+        "SELECT prjct_ty_code FROM contract WHERE cntrct_sn=%(s_cntrct_sn)s", params
+    )
+    result = g.curs.fetchone()
+    prjct_ty_code = result["prjct_ty_code"]
+    bcnc_sns = []
+    if prjct_ty_code == "RD":
+        bcnc_sns = [101, 1084, 1223]
+        result = [dict(), dict(), dict()]
+    else:
+        query = """SELECT co.purchsofc_sn
+                    FROM cost co
+                    WHERE co.cntrct_execut_code = 'C'
+                    AND co.cntrct_sn = %(s_cntrct_sn)s
+                    AND co.purchsofc_sn IS NOT NULL
+                    GROUP BY co.purchsofc_sn
+    """
+        g.curs.execute(query, params)
+        result = g.curs.fetchall()
+        bcnc_sns = [r["purchsofc_sn"] for r in result]
+    print(bcnc_sns)
     for i, bcnc_sn in enumerate(bcnc_sns):
         pParams = {
             "s_cntrct_sn": params["s_cntrct_sn"],
@@ -2065,8 +2085,8 @@ def get_daily_report_list(params):
     result = dict()
     query = """SELECT t.pblicte_de
     				, t.splpc_am
-    				, t.vat
-    				, (t.splpc_am + t.vat) AS total
+					, IFNULL(t.vat, 0) AS vat
+					, (t.splpc_am + IFNULL(t.vat, 0)) AS total
     				, t.pblicte_trget_sn
     				, (SELECT bcnc_nm FROM bcnc WHERE ctmmny_sn=t.ctmmny_sn AND bcnc_sn=t.pblicte_trget_sn) AS pblicte_trget_nm
     				, t.rm
@@ -3106,12 +3126,14 @@ def insert_c_project(params):
         if r["Extra"] == "auto_increment":
             no_required.append(key)
 
+    copied_at = datetime.now(timezone("Asia/Seoul"))
     for cost in costs:
         raw_data = {}
         for key in cost:
             if key.lower() not in no_required:
                 raw_data[key.lower()] = cost[key]
         raw_data["cntrct_execut_code"] = "E"
+        raw_data["regist_dtm"] = copied_at
         cost_data.append(raw_data)
 
     # 기타 실행
@@ -3575,7 +3597,7 @@ def insert_bd_expect_equipment(params):
         params["cntrct_dlamt[]"],
         params["dlivy_amt[]"],
     ):
-        if model_no == "" and qy == "" and puchas_amount == "" and dscnt_rt == "":
+        if model_no == "" and qy == "" and puchas_amount == "" and dlamt == "":
             continue
         qy = int(qy.replace(",", ""))
         puchas_amount = int(puchas_amount.replace(",", ""))
@@ -3593,7 +3615,34 @@ def insert_bd_expect_equipment(params):
         pParams["salamt"] = salamt
         pParams["model_no"] = model_no
         pParams["dlivy_amt"] = dlivy_amt
-        if qy <= 0:
+        if qy == 0:
+            continue
+        if qy < 0:
+            if int(params.get("extra_sn", 0)) <= 0:
+                continue
+            query = """SELECT * FROM expect_equipment
+                        WHERE cntrct_sn=%(cntrct_sn)s
+                        AND model_no=%(model_no)s
+                        AND dlamt=%(dlamt)s
+                        AND delng_ty_code=1
+                        AND cnt_dlnt > 0
+                        ORDER BY equip_sn DESC"""
+            row = g.curs.execute(query, pParams)
+            if not row:
+                continue
+            before = g.curs.fetchone(transform=False)
+            del before["equip_sn"]
+            del before["reg_time"]
+            before["cnt_dlnt"] = qy
+            before["samt"] = -abs(
+                before["samt"] if before["samt"] is not None else salamt
+            )
+            before["dlivy_amt"] = dlivy_amt
+            keys = list(before.keys())
+            query = """INSERT INTO expect_equipment({0}) VALUES ({1})""".format(
+                ",".join(keys), ",".join(["%({})s".format(k) for k in keys])
+            )
+            g.curs.execute(query, before)
             continue
         g.curs.execute(query, pParams)
 
@@ -3619,7 +3668,7 @@ def insert_b_option_bd_project(params):
         params["dlamt[]"],
         params["cntrct_dlamt[]"],
     ):
-        if model_no == "" and qy == "" and puchas_amount == "" and dscnt_rt == "":
+        if model_no == "" and qy == "" and puchas_amount == "" and dlamt == "":
             continue
         qy = int(qy.replace(",", ""))
         puchas_amount = int(puchas_amount.replace(",", ""))

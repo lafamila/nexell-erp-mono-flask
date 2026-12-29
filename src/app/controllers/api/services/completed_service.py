@@ -1,4 +1,5 @@
 from flask import session, jsonify, g
+import json
 import onetimepass as otp
 import random
 import string
@@ -686,6 +687,35 @@ def get_s2(cntrct_sn, pxcond_ym):
 
     return p_total
 
+
+def get_s2_by_bcnc(cntrct_sn, pxcond_ym):
+    """Return the posted direct-payment amount per contractor for one month."""
+    pxcond_st = pxcond_ym + "-01"
+    pxcond_ed = pxcond_ym + "-31"
+    query = """SELECT t.pblicte_trget_sn AS bcnc_sn
+                    , IFNULL(SUM(t.splpc_am + IFNULL(t.vat, 0)), 0) AS amount
+                 FROM taxbil t
+                WHERE t.ctmmny_sn = 1
+                  AND t.cntrct_sn = %s
+                  AND t.delng_se_code = 'P'
+                  AND t.pblicte_trget_sn <> 116
+                  AND (
+                      t.pblicte_trget_sn = 146
+                      OR EXISTS (
+                          SELECT 1
+                            FROM outsrc o
+                           WHERE o.cntrct_sn = t.cntrct_sn
+                             AND o.outsrc_fo_sn = t.pblicte_trget_sn
+                      )
+                  )
+                  AND t.pblicte_de BETWEEN %s AND %s
+                GROUP BY t.pblicte_trget_sn"""
+    g.curs.execute(query, (cntrct_sn, pxcond_st, pxcond_ed))
+    return {
+        int(row["bcnc_sn"]): _completed_amount(row["amount"])
+        for row in g.curs.fetchall()
+    }
+
 def get_s(cntrct_sn):
     query = """SELECT IFNULL(s.amt, 0) AS s_sum
                 FROM contract c
@@ -696,6 +726,127 @@ def get_s(cntrct_sn):
     g.curs.execute(query, cntrct_sn)
     result = g.curs.fetchone()
     return result.get('s_sum', 0)
+
+
+def _completed_amount(value):
+    """Convert an amount stored in approval_data to an integer."""
+    if value in (None, ""):
+        return 0
+    if isinstance(value, str):
+        value = value.replace(",", "").strip()
+        if value == "":
+            return 0
+    try:
+        return int(float(value))
+    except (TypeError, ValueError):
+        return 0
+
+
+def _completed_approval_month(data, reg_dtm):
+    """Return the requested work month, falling back to the month before registration."""
+    for key in ("s_pxcond_mt", "pxcond_mt", "target_month"):
+        value = data.get(key)
+        if value:
+            try:
+                return datetime.datetime.strptime(str(value)[:7], "%Y-%m").strftime("%Y-%m")
+            except ValueError:
+                pass
+
+    if isinstance(reg_dtm, datetime.datetime):
+        registered_at = reg_dtm
+    else:
+        try:
+            registered_at = datetime.datetime.strptime(str(reg_dtm)[:10], "%Y-%m-%d")
+        except (TypeError, ValueError):
+            return None
+    return (registered_at - relativedelta(months=1)).strftime("%Y-%m")
+
+
+def aggregate_pending_completed_approvals(rows, target_month):
+    """Aggregate pending type-78 snapshots without double-counting shared material values."""
+    overlays = {}
+    for row in rows:
+        raw_data = row.get("approval_data") or {}
+        if isinstance(raw_data, str):
+            try:
+                data = json.loads(raw_data)
+            except (TypeError, ValueError):
+                continue
+        else:
+            data = raw_data
+
+        if _completed_approval_month(data, row.get("reg_dtm")) != target_month:
+            continue
+
+        try:
+            cntrct_sn = int(data.get("cntrct_sn"))
+        except (TypeError, ValueError):
+            continue
+
+        material_other = _completed_amount(data.get("now_logi_mid_tot")) + _completed_amount(data.get("now_indirect"))
+        overlay = overlays.setdefault(cntrct_sn, {"installation_by_bcnc": {}, "material_other": 0})
+
+        try:
+            outsrc_fo_sn = int(data.get("outsrc_fo_sn"))
+        except (TypeError, ValueError):
+            outsrc_fo_sn = None
+        if outsrc_fo_sn is not None:
+            vendor_amount = _completed_amount(data.get("now_est_1")) + _completed_amount(data.get("now_est_2"))
+            current = overlay["installation_by_bcnc"].get(outsrc_fo_sn, 0)
+            overlay["installation_by_bcnc"][outsrc_fo_sn] = max(current, vendor_amount)
+
+        day_labor_amount = _completed_amount(data.get("now_est_3"))
+        if day_labor_amount:
+            current = overlay["installation_by_bcnc"].get(146, 0)
+            overlay["installation_by_bcnc"][146] = max(current, day_labor_amount)
+
+        # Material/other is a contract-wide snapshot repeated on each contractor application.
+        overlay["material_other"] = max(overlay["material_other"], material_other)
+    return overlays
+
+
+def merge_completed_installation_by_bcnc(ledger_by_bcnc, pending_by_bcnc):
+    """Merge posted and pending installation per contractor, then total the contractors."""
+    vendor_ids = set(ledger_by_bcnc) | set(pending_by_bcnc)
+    return sum(
+        max(ledger_by_bcnc.get(vendor_id, 0), pending_by_bcnc.get(vendor_id, 0))
+        for vendor_id in vendor_ids
+    )
+
+
+def apply_pending_completed_overlay(material_other, installation, pending, ledger_by_bcnc=None):
+    """Merge pending snapshots while retaining each contractor's already-posted amount."""
+    if pending is None:
+        return material_other, installation
+    ledger_by_bcnc = ledger_by_bcnc or {}
+    return (
+        max(material_other, pending["material_other"]),
+        merge_completed_installation_by_bcnc(
+            ledger_by_bcnc, pending["installation_by_bcnc"]
+        ),
+    )
+
+
+def get_pending_completed_overlays(target_month):
+    """Return amounts from type-78 approvals that are still in progress and not rejected."""
+    query = """SELECT a.approval_data, a.reg_dtm
+                 FROM approval a
+                WHERE a.approval_ty_code = 78
+                  AND EXISTS (
+                      SELECT 1
+                        FROM approval_member pending
+                       WHERE pending.approval_sn = a.approval_sn
+                         AND pending.reg_type IN (0, 1)
+                         AND pending.approval_status_code = 0
+                  )
+                  AND NOT EXISTS (
+                      SELECT 1
+                        FROM approval_member rejected
+                       WHERE rejected.approval_sn = a.approval_sn
+                         AND rejected.approval_status_code = -1
+                  )"""
+    g.curs.execute(query)
+    return aggregate_pending_completed_approvals(g.curs.fetchall(), target_month)
 
 def get_completed_reportNR_new(params):
     CT_SE_CODE_ORDER = {0: 0, 1: 1, 2: 2, 5: 3, '': 4, 3: 5, 4: 6, 8: 7}
@@ -716,6 +867,7 @@ def get_completed_reportNR_new(params):
                     , mm.mber_sn AS spt_chrg_sn
                     , m.mber_sn AS bsn_chrg_sn
                     , (SELECT code_nm FROM code WHERE parnts_code='DEPT_CODE' AND code=mm.dept_code) AS spt_dept_nm
+                    , (SELECT code_ordr FROM code WHERE parnts_code='DEPT_CODE' AND code=mm.dept_code) AS spt_dept_ordr
                     , (SELECT code_nm FROM code WHERE parnts_code='DEPT_CODE' AND code=m.dept_code) AS bsn_dept_nm
                     , c.bcnc_sn AS cntrct_bcnc_sn
                     , (SELECT bcnc_nm FROM bcnc WHERE bcnc_sn=c.bcnc_sn) AS cntrct_bcnc_nm
@@ -729,6 +881,8 @@ def get_completed_reportNR_new(params):
                     , p.prjct_sn AS prjct_sn
                     , DATE_FORMAT(c.regist_dtm, '%%Y-%%m-%%d')
                     , (SELECT rate FROM pxcond WHERE cntrct_sn=c.cntrct_sn AND rate IS NOT NULL ORDER BY pxcond_mt DESC LIMIT 1) AS rate
+                    , IFNULL(latest_cost.c_cntrct_amount, 0) AS latest_c_cntrct_amount
+                    , IFNULL(latest_cost.e_cntrct_amount, 0) AS latest_e_cntrct_amount
                     
                  FROM contract c
                          LEFT OUTER JOIN member mm
@@ -737,15 +891,31 @@ def get_completed_reportNR_new(params):
                          ON c.bsn_chrg_sn=m.mber_sn
                          LEFT OUTER JOIN project p 
                          ON c.cntrct_sn=p.cntrct_sn
+                         LEFT OUTER JOIN (
+                             SELECT co.cntrct_sn
+                                  , ROUND(SUM(CASE WHEN co.cntrct_execut_code='C' THEN IFNULL(co.salamt, 0)*IFNULL(co.qy, 0) ELSE 0 END)) AS c_cntrct_amount
+                                  , ROUND(SUM(CASE WHEN co.cntrct_execut_code='E' THEN IFNULL(co.puchas_amount, 0)*IFNULL(co.qy, 0) ELSE 0 END)) AS e_cntrct_amount
+                               FROM cost co
+                               INNER JOIN (
+                                   SELECT cntrct_sn, MAX(extra_sn) AS max_extra_sn
+                                     FROM cost
+                                    GROUP BY cntrct_sn
+                               ) latest
+                               ON latest.cntrct_sn=co.cntrct_sn
+                              AND latest.max_extra_sn=co.extra_sn
+                              WHERE co.cntrct_execut_code IN ('C', 'E')
+                              GROUP BY co.cntrct_sn
+                         ) latest_cost
+                         ON latest_cost.cntrct_sn=c.cntrct_sn
                          WHERE 1=1
                          # AND (c.progrs_sttus_code <> 'C' OR (c.progrs_sttus_code = 'C' AND c.update_dtm BETWEEN '{2} 00:00:00' AND '{3} 23:59:59'))
                          AND p.prjct_sn IS NOT NULL
                          AND c.progrs_sttus_code = 'P'
                          AND c.prjct_ty_code = 'NR'
                          # AND (c.progrs_sttus_code = 'P' OR (c.progrs_sttus_code = 'C' AND c.update_dtm >= '{0} 23:59:59'))
-                         AND mm.dept_code IN ('TS1', 'TS2')
+                         AND mm.dept_code IN ('SA', 'TS1', 'TS2')
                          AND c.cntrct_de < '{1}'
-                         ORDER BY spt_dept_code, cntrct_bcnc_nm, DATE_FORMAT(c.regist_dtm, '%%Y-%%m-%%d') DESC, mm.ofcps_code, spt_chrg_nm, spt_nm, cntrct_sn, cntrct_bcnc_sn    
+                         ORDER BY spt_dept_ordr, spt_dept_code, cntrct_bcnc_nm, spt_chrg_nm, spt_nm, cntrct_sn, cntrct_bcnc_sn
     """.format(first_day, last_day, first_year, last_year)
 
     g.curs.execute(query, params)
@@ -834,7 +1004,7 @@ def get_completed_reportNR_new(params):
                         AND (co.cost_date <= '{0}' or co.cost_date IS NULL)
                         AND co.cntrct_execut_code NOT IN ('B', 'D')
                         AND co.purchsofc_sn NOT IN ('691')
-                        AND mm.dept_code IN ('TS1', 'TS2')
+                        AND mm.dept_code IN ('SA', 'TS1', 'TS2')
                     GROUP BY purchsofc_sn,  CASE WHEN co.cntrct_execut_code = 'C' THEN '0'
                             ELSE co.ct_se_code
                             END, cntrct_execut_code
@@ -1112,7 +1282,7 @@ def get_completed_bcnc_data(params):
     result['before'] = g.curs.fetchone()
 
     if "approval_sn" not in params:
-        params['s_pxcond_mt'] = (datetime.datetime.now(timezone('Asia/Seoul'))).strftime("%Y-%m")
+        params['s_pxcond_mt'] = datetime.datetime.now(timezone('Asia/Seoul')).strftime("%Y-%m")
     else:
         g.curs.execute("SELECT DATE_FORMAT(reg_dtm, '%%Y-%%m') AS reg_time FROM approval WHERE approval_sn=%(approval_sn)s", params)
         params['s_pxcond_mt'] = g.curs.fetchone()['reg_time']
@@ -1126,27 +1296,32 @@ def get_completed_bcnc_data(params):
     return result
 
 def get_completed(params):
-    now = datetime.datetime.now(timezone('Asia/Seoul'))
-    first = now.replace(day=1)
-    last_month = first - datetime.timedelta(days=1)
-    params["s_pxcond_mt"] = last_month.strftime("%Y-%m-01")
-    query = """SELECT cntrct_sn
-                    , excut_amount
-                    , bcnc_sn
-                    FROM pxcond
-                    WHERE 1=1
-                    AND cntrct_sn=%(s_cntrct_sn)s 
-                    AND pxcond_mt=%(s_pxcond_mt)s 
-                    AND bcnc_sn=%(s_outsrc_fo_sn)s 
-                    AND cntrct_execut_code='E'
+    if "approval_sn" in params:
+        query = """SELECT DATE_FORMAT(DATE_SUB(reg_dtm, INTERVAL 1 MONTH), '%%Y-%%m-01') AS pxcond_mt
+                     FROM approval
+                    WHERE approval_sn=%(approval_sn)s"""
+        g.curs.execute(query, params)
+        params["s_pxcond_mt"] = g.curs.fetchone()["pxcond_mt"]
+    else:
+        now = datetime.datetime.now(timezone('Asia/Seoul'))
+        first = now.replace(day=1)
+        last_month = first - datetime.timedelta(days=1)
+        params["s_pxcond_mt"] = last_month.strftime("%Y-%m-01")
+
+    query = """SELECT %(s_cntrct_sn)s AS cntrct_sn
+                    , IFNULL(SUM(IFNULL(splpc_am, 0) + IFNULL(vat, 0)), 0) AS excut_amount
+                    , %(s_outsrc_fo_sn)s AS bcnc_sn
+                 FROM taxbil
+                WHERE ctmmny_sn=1
+                  AND cntrct_sn=%(s_cntrct_sn)s
+                  AND pblicte_trget_sn=%(s_outsrc_fo_sn)s
+                  AND delng_se_code='P'
+                  AND pblicte_de >= %(s_pxcond_mt)s
+                  AND pblicte_de < DATE_ADD(%(s_pxcond_mt)s, INTERVAL 1 MONTH)
                     """
     g.curs.execute(query, params)
     result = g.curs.fetchone()
-    data = None
-    if result is None:
-        data = {int(params["s_outsrc_fo_sn"]) : 0}
-    else:
-        data = {int(result["bcnc_sn"]) : result["excut_amount"]}
+    data = {int(result["bcnc_sn"]): result["excut_amount"]}
 
     query = """SELECT cntrct_sn
                     , excut_amount

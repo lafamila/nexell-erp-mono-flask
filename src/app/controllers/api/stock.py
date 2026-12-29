@@ -4,6 +4,12 @@ from .services import member_service as mber
 from .services import stock_service as st
 from app.connectors import DB
 from app.helpers import session_helper
+from app.helpers.monthly_edit_helper import (
+    get_monthly_edit_target_date,
+    has_monthly_edit_access,
+    is_monthly_edit_window,
+    parse_monthly_value,
+)
 from .services import set_menu
 import json
 import os
@@ -261,3 +267,38 @@ def ajax_get_stock_month():
     except Exception as e:
         print(e)
         return make_response(str(e), 500)
+
+
+@bp.route('/ajax_update_stock_month', methods=['POST'])
+@session_helper.session_check
+def ajax_update_stock_month():
+    params = request.get_json(silent=True) or request.form.to_dict()
+    scope = params.get("scope", "").upper()
+    expected_member_sn = {"BI": 26, "TS": 19}.get(scope)
+    if expected_member_sn is None:
+        return jsonify({"status": False, "message": "수정할 수 없는 재고 구분입니다."}), 400
+    if not has_monthly_edit_access(expected_member_sn):
+        return jsonify({"status": False, "message": "수정 권한이 없습니다."}), 403
+    if not is_monthly_edit_window():
+        return jsonify({"status": False, "message": "이번 달 첫 영업일부터 7일 동안만 수정할 수 있습니다."}), 403
+
+    column = params.get("column", "")
+    if column not in {"cnt1", "cnt2", "cnt3", "cnt4", "cnt5", "cnt6", "cnt7"}:
+        return jsonify({"status": False, "message": "수정할 수 없는 항목입니다."}), 400
+    try:
+        invn_type = int(params.get("invn_type"))
+        value = parse_monthly_value(params.get("value"))
+    except (TypeError, ValueError):
+        return jsonify({"status": False, "message": "올바른 형식이 아닙니다."}), 400
+    if (scope == "BI" and invn_type != 0) or (scope == "TS" and invn_type not in (1, 2)):
+        return jsonify({"status": False, "message": "수정할 수 없는 재고 구분입니다."}), 400
+
+    target_date = get_monthly_edit_target_date()
+    st.update_stock_month({
+        "stdyy": target_date.year,
+        "stdmm": target_date.month,
+        "invn_type": invn_type,
+        "column": column,
+        "value": value,
+    })
+    return jsonify({"status": True, "value": value})

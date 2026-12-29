@@ -1,0 +1,7 @@
+interface:
+  display_name: "Nexell Bug Case Log"
+  short_description: "Record and classify Nexell bug cases"
+  default_prompt: "Use $nexell-bug-case-log to record a Nexell bug case with cause, fix, dates, evidence, and classification."
+
+policy:
+  allow_implicit_invocation: true

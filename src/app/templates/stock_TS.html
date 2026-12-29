@@ -292,7 +292,7 @@ body.smart-style-6 .table thead tr {
 										<th class="text-center" rowspan="1">거래처명</th>
 										<th class="text-center" rowspan="1">계약명(현장명)</th>
 										<th class="text-center" rowspan="1">출고일</th>
-										<th class="text-center" rowspan="1">회수/폐기일</th>
+										<th class="text-center" rowspan="1">입고일</th>
 										<th class="text-center" rowspan="1">분류</th>
 										<th class="text-center" rowspan="1">비고</th>
 										<th class="text-center" rowspan="1">종합현황</th>
@@ -631,7 +631,7 @@ $(function(){
 															<input type="radio" name="t_delng_se_code" value="D">폐기
 														</label>
 														<label class="btn btn-default">
-															<input type="radio" name="t_delng_se_code" value="R">회수
+															<input type="radio" name="t_delng_se_code" value="R">입고
 														</label>
 														<label class="btn btn-default">
 															<input type="radio" name="t_delng_se_code" value="M">예약
@@ -730,7 +730,7 @@ $(function(){
 													{% endfor %}
 												</select>
 											</td>
-											<th class="required">회수일</th>
+											<th class="required">입고일</th>
 											<td class="hasinput" colspan="1">
 												<div class="input-group">
 													<input class="form-control datepicker" type="text" style="z-index:1050!important;" data-dateformat="yy-mm-dd" data-mask="9999-99-99" data-mask-placeholder="_" id="ddt_man_r" name="ddt_man">
@@ -1618,7 +1618,7 @@ getReport = function(s_stock_sn)
                 var html = '';
                 $.each(pLog, function(pIndex, pValue){
                     if(pValue.stock_sttus == 1) {
-						var num = pIndex == 0 ? '' : (pLog[pIndex - 1].stock_sttus == 2 ? "회수" : "반품");
+						var num = pIndex == 0 ? '' : (pLog[pIndex - 1].stock_sttus == 2 ? "입고" : "반품");
 					}
                     else {
                     	var num = pValue.stock_sttus == 2 ? "전시" : (pValue.stock_sttus == 3 ? "판매" : "폐기");
@@ -1750,14 +1750,14 @@ $(function() {
             <th class="colorTotal" rowspan="2" style="border-right:2px solid #555!important;">계</th>
 		</tr>
 		<tr>
-            <th class="colorB">회수</th>
+            <th class="colorB">입고</th>
             <th class="colorB">전시</th>
             <th class="colorB">판매</th>
             <th class="colorB" style="border-right:2px solid #555!important;">폐기</th>
             <th class="colorB">내기</th>
             <th class="colorB">외기</th>
             <th class="colorB" style="border-right:2px solid #555!important;">기타</th>
-            <th class="colorB">회수</th>
+            <th class="colorB">입고</th>
             <th class="colorB">전시</th>
             <th class="colorB">판매</th>
             <th class="colorB" style="border-right:2px solid #555!important;">폐기</th>
@@ -2049,7 +2049,10 @@ $(function() {
 </div><!--modal-->
 
 
+{% include 'monthly_edit_script.html' %}
 <script>
+var canEditStockMonth = {{ 'true' if session['member']['auth_cd']|int == 1 or session['member']['member_sn']|int == 19 else 'false' }};
+
 getStockMonth = function(s_ddt_man)
 {
 	var params = '';
@@ -2062,17 +2065,25 @@ getStockMonth = function(s_ddt_man)
 		dataType: 'json',
 		contentType: false,
 		processData: false,
-		success: function(pResult) {
-			if (pResult.status) {
-				$("#stock_report_bi_summary").find("td").html('');
-				$("#stock_report_bi_summary").find(".stock_stdyy").html(s_ddt_man.split("-")[0]);
-				var total = [0, 0];
-				$.each(pResult.data, function(_, pData){
-					$.each(pData, function(pIndex, pValue){
-						var tr = $("#stock_report_bi_summary").find(`tbody tr[data-row="${pValue.stdmm}"]`);
-						var ant_t = 0;
-						for(let i=0;i<7;i++){
-							$(tr).find("td").eq(i+(7*_)+_).html(pValue['cnt'+(i+1)].toFormat('NUMBER'));
+			success: function(pResult) {
+				if (pResult.status) {
+					$("#stock_report_bi_summary").find("td").html('');
+					$("#stock_report_bi_summary").find("td").removeClass("stock-monthly-editable").removeAttr("data-column data-invn-type");
+					$("#stock_report_bi_summary").find(".stock_stdyy").html(s_ddt_man.split("-")[0]);
+					var total = [0, 0];
+					$.each(pResult.data, function(_, pData){
+						$.each(pData, function(pIndex, pValue){
+							var tr = $("#stock_report_bi_summary").find(`tbody tr[data-row="${pValue.stdmm}"]`);
+							var editable = canEditStockMonth && NexellMonthlyEdit.isEditableMonth(pValue.stdyy, pValue.stdmm);
+							var ant_t = 0;
+							for(let i=0;i<7;i++){
+								var cell = $(tr).find("td").eq(i+(7*_)+_);
+								cell.html(pValue['cnt'+(i+1)].toFormat('NUMBER'));
+								if(editable){
+									cell.addClass("stock-monthly-editable");
+									cell.attr("data-column", 'cnt'+(i+1));
+									cell.attr("data-invn-type", _+1);
+								}
 							if(i>=4){
 								ant_t += pValue['cnt'+(i+1)];
 
@@ -2112,8 +2123,33 @@ $(function() {
     /**************************************************************************
      *
      */
-	$('#popReport3').on('change', '#r2_s_ddt_man', function(pEvent) {
-		getStockMonth($(this).val());
+		$('#popReport3').on('change', '#r2_s_ddt_man', function(pEvent) {
+			getStockMonth($(this).val());
+		});
+
+	$(document).on("dblclick", "#stock_report_bi_summary td.stock-monthly-editable", function(){
+		var cell = $(this);
+		var value = NexellMonthlyEdit.promptNumber(cell.text());
+		if(value === null){
+			return;
+		}
+		$.ajax({
+			url: '/api/stock/ajax_update_stock_month',
+			type: 'POST',
+			contentType: 'application/json; charset=utf-8',
+			data: JSON.stringify({
+				scope: 'TS',
+				invn_type: cell.data('invn-type'),
+				column: cell.data('column'),
+				value: value
+			}),
+			success: function(){
+				getStockMonth($('#popReport3 #r2_s_ddt_man').val());
+			},
+			error: function(xhr){
+				alert(NexellMonthlyEdit.errorMessage(xhr));
+			}
+		});
 	});
 
 

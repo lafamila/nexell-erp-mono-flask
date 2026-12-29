@@ -1,0 +1,46 @@
+<script>
+    window.NexellMonthlyEdit = {
+        isEditableMonth: function(year, month){
+            var today = new Date();
+            var firstWeekday = new Date(today.getFullYear(), today.getMonth(), 1);
+            while(firstWeekday.getDay() === 0 || firstWeekday.getDay() === 6){
+                firstWeekday.setDate(firstWeekday.getDate() + 1);
+            }
+            var editWindowEnd = new Date(firstWeekday);
+            editWindowEnd.setDate(editWindowEnd.getDate() + 6);
+            today.setHours(0, 0, 0, 0);
+            firstWeekday.setHours(0, 0, 0, 0);
+            editWindowEnd.setHours(23, 59, 59, 999);
+            var previousMonth = new Date(today.getFullYear(), today.getMonth() - 1, 1);
+            var normalizedMonth = parseInt(month) === 0 ? 12 : parseInt(month);
+            return previousMonth.getFullYear() === parseInt(year)
+                && previousMonth.getMonth() + 1 === normalizedMonth
+                && today >= firstWeekday
+                && today <= editWindowEnd;
+        },
+        promptNumber: function(value){
+            var defaultValue = String(value == null || value === "" ? "0" : value).trim();
+            while(true){
+                var input = prompt("숫자를 입력하세요.", defaultValue);
+                if(input === null){
+                    return null;
+                }
+                var normalized = input.replaceAll(",", "").trim();
+                if(/^[0-9]+$/.test(normalized)){
+                    var number = Number(normalized);
+                    if(Number.isSafeInteger(number) && number <= 2147483647){
+                        return number;
+                    }
+                }
+                alert("올바른 형식이 아닙니다.");
+                defaultValue = input;
+            }
+        },
+        errorMessage: function(xhr){
+            if(xhr.responseJSON && xhr.responseJSON.message){
+                return xhr.responseJSON.message;
+            }
+            return "수정 중 오류가 발생했습니다.";
+        }
+    };
+</script>

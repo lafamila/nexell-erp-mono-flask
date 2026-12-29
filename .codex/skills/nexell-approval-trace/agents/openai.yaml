@@ -1,0 +1,7 @@
+interface:
+  display_name: "Nexell Approval Trace"
+  short_description: "Trace approval DB/API flows"
+  default_prompt: "Use $nexell-approval-trace to find the template, lookup APIs, and completion API for a Nexell approval name."
+
+policy:
+  allow_implicit_invocation: true

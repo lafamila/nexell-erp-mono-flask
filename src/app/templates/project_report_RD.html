@@ -1111,7 +1111,7 @@
             const rcppayList = pResult.rcppayList;
             let rcppayEtcList = pResult.rcppayEtcList;
             let taxRcppayTbody = '';
-            let targetBcncSns = [101, 1084];
+            let targetBcncSns = [101, 1084, 1223];
             let taxbilTotal = 0;
             $.each(rcppayList, function(pIndex, pValue){
               let targetBcnc = targetBcncSns[pIndex];
@@ -1241,9 +1241,9 @@
                       <tfoot>
                         <tr>
                           <th class="colorG">합계</th>
-                          <th class="colorG text-number">${amount_total}</th>
                           <th class="colorG text-number"></th>
                           <th class="colorG text-number"></th>
+                          <th class="colorG text-number">${amount_total.toFormat('NUMBER')}</th>
                           <th class="colorG text-number"></th>
                         </tr>
                       </tfoot>

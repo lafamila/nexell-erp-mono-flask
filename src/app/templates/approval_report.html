@@ -311,6 +311,8 @@ label.btn.btn-default.active {
 	}
 	.close {position:relative;float:left;display:inline-block;text-align:center;padding:0px!important;}
 	.close:after {content: "\00d7";}
+	.badge[data-managed="1"] .badge-close { visibility:hidden; }
+	.badge[data-managed="1"] { border-style:solid!important; }
 body.smart-style-6 .table>tbody>tr>td.hasinput, body.smart-style-6 .table>tbody>tr>th.hasinput, body.smart-style-6 .table>tfoot>tr>td.hasinput, body.smart-style-6 .table>tfoot>tr>th.hasinput, body.smart-style-6 .table>thead>tr>td.hasinput, body.smart-style-6 .table>thead>tr>th.hasinput{
 	padding:0px!important;
 }
@@ -533,13 +535,69 @@ div.report table th, div.report table td{
 		});
 		{% if init in ("init") %}
 		$("#approval_member_0, #approval_member_1, #approval_member_2").on("click", function(){
+			refreshManagedApprovalLine();
 			$("#popBox1").modal("show");
 		});
 		$("#member_add").on("click", function(){
+			refreshManagedApprovalLine();
 			$("#popBox1").modal("show");
 		});
 		{% endif %}
 	});
+
+	function applyManagedApprovalLine(result) {
+		var managed = result && result.data ? result.data : result;
+		if (!managed || !managed.configured || !Array.isArray(managed.approval_list)) return;
+
+		if (!window.managedApprovalLineLoaded) {
+			$(".approval-left, .approval-right").empty();
+		} else {
+			$(".approval-left .badge[data-managed='1'], .approval-right .badge[data-managed='1']").remove();
+		}
+
+		managed.approval_list.forEach(function(item) {
+			var mberSn = parseInt(item.mber_sn);
+			var regType = parseInt(item.reg_type);
+			var member = window.member_list[mberSn];
+			if (!member) return;
+			$(".approval-left .badge, .approval-right .badge").filter(function() {
+				return parseInt($(this).data("sn")) === mberSn;
+			}).remove();
+			var target = regType === 2 ? ".approval-right" : ".approval-left";
+			var label = regType === 1 ? "결재" : (regType === 0 ? "협조" : (item.system_at ? "시스템 수신" : "수신"));
+			var index = $(target).find(".badge").length + 1;
+			var $badge = $('<div class="badge badge-pill badge-dark" data-managed="1"></div>')
+				.attr("data-sn", mberSn)
+				.attr("data-type", regType)
+				.attr("title", item.system_at ? "시스템 필수 수신자" : "관리 규칙의 필수 단계");
+			$badge.append($("<div></div>").text(index));
+			$badge.append($("<div></div>").text(member.mber_nm));
+			$badge.append($("<div></div>").text(label));
+			$badge.append('<div class="close badge-close"></div>');
+			$(target).append($badge);
+		});
+		window.managedApprovalLineLoaded = true;
+		window.managedApprovalLineRuleSn = managed.rule_sn;
+		$('#popBox1').trigger('hidden.bs.modal');
+	}
+
+	function refreshManagedApprovalLine() {
+		if ("{{ init }}" !== "init") return;
+		return $.ajax({
+			url: '/api/approval/resolve-line',
+			type: 'POST',
+			data: JSON.stringify({
+				approval_ty_code: $("#approval_ty_code").val(),
+				data: $("#frmBox3").serializeObject()
+			}),
+			contentType: "application/json; charset=utf-8",
+			dataType: 'json'
+		}).done(applyManagedApprovalLine);
+	}
+	$(document).on("change", "#formContent [name='amount'], #formContent [name='mber_sn']", function() {
+		refreshManagedApprovalLine();
+	});
+
 	$(document).ready(function(){
 		window.member_list = {{ member_list_by_sn | tojson | safe }};
 		window.approval = {{ approval | tojson | safe }};
@@ -560,6 +618,7 @@ div.report table th, div.report table td{
 								<div class="close badge-close"></div>
 							</div>`;
 				$(".approval-left").append(html);
+				setTimeout(refreshManagedApprovalLine, 0);
 
 				var status = 0;
 				var status_nm = '';
@@ -733,7 +792,9 @@ div.report table th, div.report table td{
                                 }
                             });
 
-                            if(!chair_exist){
+                            var hasDelegateSnapshot = app.chairman_delegate_at !== null && app.chairman_delegate_at !== undefined && app.chairman_delegate_at !== '';
+                            var showVirtualChairman = hasDelegateSnapshot ? parseInt(app.chairman_delegate_at) === 1 : !chair_exist;
+                            if(showVirtualChairman){
                                 let pMember = pResult.member_list[member_list_length-1];
                                 html_chair +=  `<div class="approval-member">
                                                     <div>대표</div>
@@ -823,6 +884,9 @@ $(document).on("click", "#btnApprove, #btnNotApprove, #btnApproveCancel", functi
 		success : function(pResult){
 			if(pResult.status){
 				if(pResult.isEnd){
+					if(pResult.approval.api_url == '/api/sales/insert_general_sales_NR_append'){
+						pResult.approval.approval_data.approval_sn = pResult.approval.approval_sn;
+					}
 					$.ajax({
 						url : pResult.approval.api_url,
 						method : 'POST',
@@ -1091,7 +1155,7 @@ $(document).on("click", "#btnApprove, #btnNotApprove, #btnApproveCancel", functi
 		var target = (apvl_type == 2) ? ".approval-right" : ".approval-left";
 		var duplicated = false;
 		$(document).find("div.badge").each(function(pIndex, pTag){
-			if(mber_sn == $(pTag).data("sn") && apvl_type == parseInt($(pTag).data("type"))){
+			if(mber_sn == $(pTag).data("sn")){
 				duplicated = true;
 				return false;
 			}
@@ -1113,6 +1177,7 @@ $(document).on("click", "#btnApprove, #btnNotApprove, #btnApproveCancel", functi
 
 	});
 	$(document).on("click", ".badge-close", function(){
+		if ($(this).closest(".badge").data("managed") == 1) return false;
 		let container = $(this).parent().parent();
 		$(this).parent().remove();
 		let badges = $(container).find("div.badge");

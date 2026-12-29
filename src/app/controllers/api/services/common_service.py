@@ -1091,6 +1091,14 @@ def set_bnd_data(params):
                 params["bnd_data"] = ""
             g.curs.execute("INSERT INTO bnd(bnd_year, bnd_row, bnd_month, bnd_data, bnd_class) VALUES(%(bnd_year)s, %(bnd_row)s, %(bnd_month)s, %(bnd_data)s, %(bnd_class)s)", params)
 
+
+def update_built_month(params):
+    column = params["column"]
+    query = """INSERT INTO bnd_table(stdyy, stdmm, {0})
+               VALUES (%(stdyy)s, %(stdmm)s, %(value)s)
+               ON DUPLICATE KEY UPDATE {0}=VALUES({0})""".format(column)
+    g.curs.execute(query, params)
+
 def set_month_data(params):
     row = g.curs.execute("SELECT month_sn FROM month WHERE month_year=%(month_year)s AND month_row=%(month_row)s AND month_month=%(month_month)s", params)
     if row:
@@ -1487,6 +1495,49 @@ def get_cowork_data(params):
     result = g.curs.fetchall()
     return result
 
+def insert_training_todo(params):
+    g.curs.execute(
+        """SELECT reg_mber
+             FROM approval
+            WHERE approval_sn=%s
+              AND approval_ty_code IN ('25', '62', '63')""",
+        params["approval_sn"],
+    )
+    approval = g.curs.fetchone()
+    if approval is None:
+        raise ValueError("훈련신청서 결재정보를 찾을 수 없습니다.")
+
+    mber_sn = approval["reg_mber"]
+    st_de = datetime.datetime.strptime(params["s_de_start"], "%Y-%m-%d")
+    ed_de = datetime.datetime.strptime(params["s_de_end"], "%Y-%m-%d")
+    if ed_de < st_de:
+        raise ValueError("훈련 종료일은 시작일보다 빠를 수 없습니다.")
+
+    todo_text = "1. 훈련({})".format(params["to_go"])
+    for day in range((ed_de - st_de).days + 1):
+        todo_de = (st_de + datetime.timedelta(days=day)).strftime("%Y-%m-%d")
+        g.curs.execute(
+            "SELECT todo_sn, todo_time FROM todo WHERE mber_sn=%s AND todo_de=%s",
+            (mber_sn, todo_de),
+        )
+        result = g.curs.fetchall()
+        times = {0, 1}
+        for row in result:
+            times.discard(int(row["todo_time"]))
+            g.curs.execute(
+                "UPDATE todo SET todo_text=%s WHERE todo_sn=%s",
+                (todo_text, row["todo_sn"]),
+            )
+
+        for todo_time in sorted(times):
+            g.curs.execute(
+                """INSERT INTO todo(
+                       mber_sn, todo_time, todo_text, todo_de, regist_dtm, regist_sn
+                   ) VALUES (%s, %s, %s, %s, NOW(), %s)""",
+                (mber_sn, todo_time, todo_text, todo_de, mber_sn),
+            )
+
+
 def insert_vacation_out(params, vacation_type):
     data = OrderedDict()
     st_de = datetime.datetime.strptime(params['s_de_start'], "%Y-%m-%d")
@@ -1671,7 +1722,7 @@ def get_blueprint(params):
                 LEFT JOIN member m ON b.mber_sn=m.mber_sn
                 WHERE 1=1
                 AND b.stdyy=%(stdyy)s
-                ORDER BY IF(b.mber_sn=22, 0, IF(b.mber_sn=23, 1, 2)), b.b_type, b.b_sn"""
+                ORDER BY IF(b.mber_sn=22, 0, IF(b.mber_sn=23, 1, 2)), dept_nm, mber_nm, b.b_type, b.b_sn"""
     g.curs.execute(query, params)
     result = g.curs.fetchall()
     return result
@@ -1729,6 +1780,12 @@ def get_file(f_sn):
     g.curs.execute(query, f_sn)
     result = g.curs.fetchone()
     return result
+
+
+def get_file_by_path(file_path):
+    query = "SELECT f_sn FROM files WHERE file_path=%s LIMIT 1"
+    g.curs.execute(query, file_path)
+    return g.curs.fetchone()
 
 def set_reserve_data(params):
     row = g.curs.execute("SELECT r_sn FROM reserved WHERE cntrct_sn=%(s_cntrct_sn)s AND outsrc_fo_sn=%(s_outsrc_fo_sn)s", params)

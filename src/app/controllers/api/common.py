@@ -5,14 +5,55 @@ from .services import project_service as prj
 
 from app.connectors import DB
 from app.helpers import session_helper
+from app.helpers.monthly_edit_helper import (
+    get_monthly_edit_target_date,
+    has_monthly_edit_access,
+    is_monthly_edit_window,
+    parse_monthly_value,
+)
 from .services import set_menu
 import json
 import os
+import re
+import uuid
 from datetime import datetime
 from dateutil import relativedelta
 from pytz import timezone
 bp = Blueprint('api_common', __name__, url_prefix='/api')
 CHUNK_SIZE = 800000
+MAX_UPLOAD_SIZE = 100 * 1024 * 1024
+ALLOWED_UPLOAD_EXTENSIONS = {
+    "jpg", "jpeg", "png", "gif", "webp", "bmp", "tif", "tiff", "pdf",
+    "hwp", "hwpx", "doc", "docx", "xls", "xlsx", "ppt", "pptx", "zip",
+}
+
+
+def has_allowed_file_signature(ext, payload):
+    signatures = {
+        "jpg": (b"\xff\xd8\xff",),
+        "jpeg": (b"\xff\xd8\xff",),
+        "png": (b"\x89PNG\r\n\x1a\n",),
+        "gif": (b"GIF87a", b"GIF89a"),
+        "webp": (b"RIFF",),
+        "bmp": (b"BM",),
+        "tif": (b"II*\x00", b"MM\x00*"),
+        "tiff": (b"II*\x00", b"MM\x00*"),
+        "pdf": (b"%PDF-",),
+        "hwp": (b"\xd0\xcf\x11\xe0", b"PK\x03\x04"),
+        "hwpx": (b"PK\x03\x04",),
+        "doc": (b"\xd0\xcf\x11\xe0",),
+        "docx": (b"PK\x03\x04",),
+        "xls": (b"\xd0\xcf\x11\xe0",),
+        "xlsx": (b"PK\x03\x04",),
+        "ppt": (b"\xd0\xcf\x11\xe0",),
+        "pptx": (b"PK\x03\x04",),
+        "zip": (b"PK\x03\x04",),
+    }
+    if ext == "webp":
+        return payload.startswith(b"RIFF") and payload[8:12] == b"WEBP"
+    return any(payload.startswith(signature) for signature in signatures[ext])
+
+
 @bp.before_request
 def connect():
     g.db = DB()
@@ -364,6 +405,36 @@ def ajax_get_bnd():
     except Exception as e:
         print(e)
         return make_response(str(e), 500)
+
+
+@bp.route('/bnd/ajax_update_built_month', methods=['POST'])
+@session_helper.session_check
+def ajax_update_built_month():
+    if not has_monthly_edit_access(26):
+        return jsonify({"status": False, "message": "수정 권한이 없습니다."}), 403
+    if not is_monthly_edit_window():
+        return jsonify({"status": False, "message": "이번 달 첫 영업일부터 7일 동안만 수정할 수 있습니다."}), 403
+
+    params = request.get_json(silent=True) or request.form.to_dict()
+    column = params.get("column", "")
+    if column not in {
+        "cnt_new", "cnt_out_all", "cnt_in_1", "cnt_not_in_1",
+        "cnt_remain_1", "cnt_in_2", "cnt_not_in_2", "cnt_remain_2",
+    }:
+        return jsonify({"status": False, "message": "수정할 수 없는 항목입니다."}), 400
+    try:
+        value = parse_monthly_value(params.get("value"))
+    except ValueError as error:
+        return jsonify({"status": False, "message": str(error)}), 400
+
+    target_date = get_monthly_edit_target_date()
+    cm.update_built_month({
+        "stdyy": target_date.year,
+        "stdmm": target_date.month,
+        "column": column,
+        "value": value,
+    })
+    return jsonify({"status": True, "value": value})
 
 @bp.route('/month/ajax_get_month_plan', methods=['GET'])
 def ajax_get_month_plan():
@@ -838,6 +909,18 @@ def insert_vacation_out_go():
 def do_nothing():
     return jsonify({"status" : True, "message" : "성공적으로 추가되었습니다."})
 
+
+@bp.route('/training/insert_training_todo', methods=['POST'])
+def insert_training_todo():
+    try:
+        params = request.get_json()
+        cm.insert_training_todo(params)
+        return jsonify({"status" : True, "message" : "성공적으로 추가되었습니다."})
+    except Exception as e:
+        print(e)
+        return make_response(str(e), 500)
+
+
 @bp.route('/common/ajax_get_blueprint', methods=['GET'])
 def ajax_get_blueprint():
     try:
@@ -926,21 +1009,34 @@ def ajax_insert_research():
         return make_response(str(e), 500)
 
 @bp.route('/common/get_upload_file_id', methods=['POST'])
+@session_helper.session_check
 def get_upload_file_id():
     try:
         origin_filename = request.form.get("origin_filename")
         if origin_filename is None:
             origin_filename = ""
-        ext = request.form.get("ext")
+        ext = (request.form.get("ext") or "").lower().lstrip(".")
+        if ext not in ALLOWED_UPLOAD_EXTENSIONS:
+            return make_response("허용되지 않는 파일 확장자입니다.", 400)
+        try:
+            filesize = int(request.form.get("filesize", 0))
+        except (TypeError, ValueError):
+            filesize = 0
+        if filesize < 1 or filesize > MAX_UPLOAD_SIZE:
+            return make_response("파일 크기는 100MB 이하여야 합니다.", 400)
         order = request.form.get("order")
-        now = datetime.now(timezone('Asia/Seoul')).strftime("%Y%m%d%H%M%S")
+        if re.fullmatch(r"[0-9]{1,6}", order or "") is None:
+            return make_response("허용되지 않는 파일 순번입니다.", 400)
         folder = request.form.get("folder")
+        if folder and re.fullmatch(r"[A-Za-z0-9_-]+", folder) is None:
+            return make_response("허용되지 않는 폴더명입니다.", 400)
+        unique_name = uuid.uuid4().hex
         os.makedirs("app/static/files/", exist_ok=True)
         if folder:
             os.makedirs("app/static/files/{}/".format(folder), exist_ok=True)
-            filename = "{}/{}_{}.{}".format(folder, now, order, ext)
+            filename = "{}/{}_{}.{}".format(folder, unique_name, order, ext)
         else:
-            filename = "{}_{}.{}".format(now, order, ext)
+            filename = "{}_{}.{}".format(unique_name, order, ext)
         file_sn = cm.insert_file(filename)
         return jsonify({"filename": filename, "filesize": CHUNK_SIZE, "file_sn" : file_sn, "order" : order, "origin_filename" : origin_filename})
     except Exception as e:
@@ -948,16 +1044,56 @@ def get_upload_file_id():
         return make_response(str(e), 500)
 
 @bp.route('/common/chunk_upload', methods=['POST'])
+@session_helper.session_check
 def chunk_upload():
     try:
         file = request.files['file']
         filename = file.filename
         try:
-            name, ext, idx = filename.split(".")
+            name, ext, idx = filename.rsplit(".", 2)
+            if re.fullmatch(r"(?:[A-Za-z0-9_-]+/)?[A-Za-z0-9_-]+", name) is None:
+                return jsonify({"status": False, "msg": "허용되지 않는 파일명입니다."})
+            ext = ext.lower()
+            if ext not in ALLOWED_UPLOAD_EXTENSIONS:
+                return jsonify({"status": False, "msg": "허용되지 않는 파일 확장자입니다."})
+            if re.fullmatch(r"[0-9]{1,8}", idx) is None:
+                return jsonify({"status": False, "msg": "허용되지 않는 청크 순번입니다."})
+            content_range = request.headers.get("Content-Range", "")
+            range_match = re.fullmatch(r"bytes ([0-9]+)-([0-9]+)/([0-9]+)", content_range)
+            if range_match is None:
+                return jsonify({"status": False, "msg": "청크 범위가 올바르지 않습니다."})
+            start, end, total = (int(value) for value in range_match.groups())
+            if total < 1 or total > MAX_UPLOAD_SIZE:
+                return jsonify({"status": False, "msg": "파일 크기는 100MB 이하여야 합니다."})
+            if start != CHUNK_SIZE * int(idx) or end < start or end - start + 1 > CHUNK_SIZE:
+                return jsonify({"status": False, "msg": "청크 범위가 올바르지 않습니다."})
+            if end >= total:
+                return jsonify({"status": False, "msg": "청크 범위가 파일 크기를 초과했습니다."})
             save_path = "app/static/files/{}".format("{}.{}".format(name, ext))
-            with open(save_path, 'ab') as f:
-                f.seek(CHUNK_SIZE*int(idx))
-                f.write(file.stream.read())
+            file_path = "{}.{}".format(name, ext)
+            if cm.get_file_by_path(file_path) is None:
+                return jsonify({"status": False, "msg": "발급되지 않은 파일 경로입니다."})
+            payload = file.stream.read(CHUNK_SIZE + 1)
+            if len(payload) != end - start + 1:
+                return jsonify({"status": False, "msg": "청크 크기가 올바르지 않습니다."})
+            if int(idx) == 0 and not has_allowed_file_signature(ext, payload):
+                return jsonify({"status": False, "msg": "파일 형식이 확장자와 일치하지 않습니다."})
+            upload_path = "{}.part".format(save_path)
+            if os.path.exists(save_path):
+                return jsonify({"status": False, "msg": "이미 업로드가 완료된 파일입니다."})
+            if int(idx) == 0:
+                if os.path.exists(upload_path):
+                    return jsonify({"status": False, "msg": "이미 업로드 중인 파일입니다."})
+                open_mode = 'wb'
+            else:
+                if not os.path.exists(upload_path) or os.path.getsize(upload_path) != start:
+                    return jsonify({"status": False, "msg": "이전 청크가 확인되지 않습니다."})
+                open_mode = 'r+b'
+            with open(upload_path, open_mode) as f:
+                f.seek(start)
+                f.write(payload)
+            if end == total - 1:
+                os.replace(upload_path, save_path)
             return jsonify({"status" : True, "path" : "/static/files/{}".format("{}.{}".format(name, ext))})
         except Exception as e:
             return jsonify({"status" : False, "msg" : str(e)})
@@ -967,6 +1103,7 @@ def chunk_upload():
         return make_response(str(e), 500)
 
 @bp.route('/common/get_files_name', methods=['POST'])
+@session_helper.session_check
 def get_files_name():
     try:
         params = request.get_json()

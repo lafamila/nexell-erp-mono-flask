@@ -257,6 +257,7 @@ def get_rcppay(params):
 				, updater_id
                 , rm_1
                 , rm_2
+				, rm
 				, (SELECT IFNULL(prjct_creat_at, 'N') FROM contract WHERE cntrct_sn = %(s_cntrct_sn)s) AS prjct_creat_at
 				FROM rcppay
 				WHERE 1=1
@@ -423,6 +424,7 @@ def update_rcppay(params):
                 "bil_exprn_de",
                 "rcppay_dtls",
                 "papr_invstmnt_sn",
+				"rm",
             ):
                 if params[key] == "":
                     params[key] = None
@@ -596,6 +598,7 @@ def get_rcppay_summary_s1(params):
     query = """SELECT r.prvent_sn
 				, (SELECT bcnc_nm FROM bcnc WHERE bcnc_sn=r.prvent_sn) AS prvent_nm
 				, SUM(IF(r.rcppay_se_code IN ('O'), -1*r.amount, r.amount)) AS amount
+				, GROUP_CONCAT(NULLIF(TRIM(r.rm), '') ORDER BY r.rcppay_de, r.rcppay_sn SEPARATOR ' / ') AS rm
 				FROM rcppay r
 				WHERE r.acnut_code IS NULL AND r.acntctgr_code='134' AND r.rcppay_de BETWEEN '{0}' AND %(s_rcppay_de)s
 				GROUP BY r.prvent_sn
@@ -614,6 +617,7 @@ def get_rcppay_summary_s2(params):
 				, r.prvent_sn
 				, (SELECT bcnc_nm FROM bcnc WHERE bcnc_sn=r.prvent_sn) AS prvent_nm
 				, SUM(IF(r.rcppay_se_code IN ('O'), -1*r.amount, r.amount)) AS amount
+				, GROUP_CONCAT(NULLIF(TRIM(r.rm), '') ORDER BY r.rcppay_de, r.rcppay_sn SEPARATOR ' / ') AS rm
 				FROM rcppay r
 				WHERE r.acnut_code IS NULL AND r.acntctgr_code='110' AND r.rcppay_de BETWEEN '{0}' AND %(s_rcppay_de)s
 				GROUP BY r.prvent_sn, r.bil_exprn_de
